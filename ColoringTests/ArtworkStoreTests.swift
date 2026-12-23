@@ -25,8 +25,8 @@ final class ArtworkStoreTests: XCTestCase {
         var stamps = [UInt8](repeating: 0, count: size * size * 4)
         stamps[i + 2] = 255
         stamps[i + 3] = 255
-        try await store.save("p", drawing: "d1", fills: [3: Palette.colors[4]], layer: Data(layer),
-                             stamps: Data(stamps), thumbnail: thumb, thumbnailSize: 8)
+        try await store.save("p", drawing: "d1", fills: [3: Palette.colors[4]], layers: [.paint: Data(layer), .stamps: Data(stamps)],
+                             thumbnail: thumb, thumbnailSize: 8)
 
         let loaded = try await store.load("p", drawing: "d1")
         XCTAssertEqual(loaded.fills, [3: Palette.colors[4]])
@@ -39,13 +39,29 @@ final class ArtworkStoreTests: XCTestCase {
         XCTAssertNotNil(thumbnail)
     }
 
+    /// Saving after a stamp hands over only the stamps: the paint under them must survive.
+    func testSavingOneLayerKeepsTheOther() async throws {
+        let store = ArtworkStore(root: root)
+        let bytes = CanvasSpec.size * CanvasSpec.size * 4
+        let red = Data([255, 0, 0, 255]), blue = Data([0, 0, 255, 255])
+        try await store.save("p", drawing: "d", fills: [:], layers: [.paint: red + Data(count: bytes - 4)],
+                             thumbnail: Data(count: 4), thumbnailSize: 1)
+        let painted = try await store.load("p", drawing: "d")
+        XCTAssertNil(painted.stamps, "never stamped: nothing to decode when the page opens")
+        try await store.save("p", drawing: "d", fills: [:], layers: [.stamps: blue + Data(count: bytes - 4)],
+                             thumbnail: Data(count: 4), thumbnailSize: 1)
+        let loaded = try await store.load("p", drawing: "d")
+        XCTAssertEqual(loaded.layer.map { Data($0.prefix(4)) }, red)
+        XCTAssertEqual(loaded.stamps.map { Data($0.prefix(4)) }, blue)
+    }
+
     /// A page redrawn in an update: the old fills are keyed by region IDs the new drawing
     /// numbers differently, and the old thumbnail shows the old picture. Both must go, or
     /// the category keeps showing the old drawing and opening it paints the wrong regions.
     func testArtworkOnAnotherDrawingOfThePageIsDiscarded() async throws {
         let store = ArtworkStore(root: root)
         let blank = Data(count: CanvasSpec.size * CanvasSpec.size * 4)
-        try await store.save("p", drawing: "old", fills: [2: .white], layer: blank, stamps: blank,
+        try await store.save("p", drawing: "old", fills: [2: .white], layers: [.paint: blank, .stamps: blank],
                              thumbnail: Data(count: 4), thumbnailSize: 1)
         let thumbnail = await store.thumbnail("p", drawing: "new")
         XCTAssertNil(thumbnail, "the old drawing's thumbnail")
@@ -73,7 +89,7 @@ final class ArtworkStoreTests: XCTestCase {
     func testDeleteRestartsThePage() async throws {
         let store = ArtworkStore(root: root)
         let blank = Data(count: CanvasSpec.size * CanvasSpec.size * 4)
-        try await store.save("p", drawing: "d", fills: [1: .white], layer: blank, stamps: blank,
+        try await store.save("p", drawing: "d", fills: [1: .white], layers: [.paint: blank, .stamps: blank],
                              thumbnail: Data(count: 4), thumbnailSize: 1)
         try await store.delete("p")
         let loaded = try await store.load("p", drawing: "d")

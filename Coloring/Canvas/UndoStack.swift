@@ -37,6 +37,14 @@ enum CanvasEdit: Sendable {
     /// The whole page from before "clear": every fill and both layers in full.
     case clear(fills: [UInt8: RGBA], before: [CanvasLayer: Data])
 
+    /// The raster layers the edit touches; taking it back touches the same ones.
+    var layers: Set<CanvasLayer> {
+        switch self {
+        case .fill: []
+        case .raster(_, let before), .clear(_, let before): Set(before.keys)
+        }
+    }
+
     var byteCost: Int {
         switch self {
         case .fill: 0

@@ -176,6 +176,43 @@ final class RenderContext {
         return Data(bytes: buffer.contents(), count: buffer.length)
     }
 
+    /// The GPU refused the work, as it does once the app is in the background.
+    struct ReadbackFailed: Error {}
+
+    /// The textures as they are at this call, 4 bytes per pixel, without holding up the
+    /// main thread while the GPU copies them.
+    func read(_ textures: [MTLTexture]) async throws -> [Data] {
+        guard let commands = queue.makeCommandBuffer(), let blit = commands.makeBlitCommandEncoder()
+        else { throw ReadbackFailed() }
+        var buffers: [MTLBuffer] = []
+        for texture in textures {
+            let rowBytes = texture.width * 4
+            guard let buffer = device.makeBuffer(length: rowBytes * texture.height, options: .storageModeShared)
+            else {
+                blit.endEncoding()
+                throw ReadbackFailed()
+            }
+            blit.copy(from: texture, sourceSlice: 0, sourceLevel: 0, sourceOrigin: MTLOrigin(x: 0, y: 0, z: 0),
+                      sourceSize: MTLSize(width: texture.width, height: texture.height, depth: 1),
+                      to: buffer, destinationOffset: 0, destinationBytesPerRow: rowBytes,
+                      destinationBytesPerImage: buffer.length)
+            buffers.append(buffer)
+        }
+        blit.endEncoding()
+        await withCheckedContinuation { Self.commit(commands, then: $0) }
+        guard commands.status == .completed else { throw ReadbackFailed() }
+        return buffers.map { buffer in
+            Data(bytesNoCopy: buffer.contents(), count: buffer.length,
+                 deallocator: .custom { _, _ in withExtendedLifetime(buffer) {} })
+        }
+    }
+
+    /// Nonisolated because Metal calls the handler on its own thread.
+    private nonisolated static func commit(_ commands: MTLCommandBuffer, then done: CheckedContinuation<Void, Never>) {
+        commands.addCompletedHandler { _ in done.resume() }
+        commands.commit()
+    }
+
     // MARK: - Dabs
 
     struct StrokeTip {

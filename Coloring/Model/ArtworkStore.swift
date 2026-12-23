@@ -61,22 +61,24 @@ actor ArtworkStore {
         return Bitmap.rgbaBytes(of: try Bitmap.image(at: url), size: CanvasSpec.size)
     }
 
-    /// `layer` and `stamps` are premultiplied RGBA8; `thumbnail` is premultiplied BGRA8,
-    /// `thumbnailSize`².
-    func save(_ pageID: String, drawing: String, fills: [UInt8: RGBA], layer: Data, stamps: Data, thumbnail: Data,
+    /// `layers` are premultiplied RGBA8, one left out keeps the file it has; `thumbnail` is
+    /// premultiplied BGRA8, `thumbnailSize`².
+    func save(_ pageID: String, drawing: String, fills: [UInt8: RGBA], layers: [CanvasLayer: Data], thumbnail: Data,
               thumbnailSize: Int) throws {
         try FileManager.default.createDirectory(at: folder(pageID), withIntermediateDirectories: true)
         try Data(drawing.utf8).write(to: drawingURL(pageID), options: .atomic)
         let saved = SavedFills(regionColors: Dictionary(uniqueKeysWithValues: fills.map { (String($0.key), $0.value.hex) }))
         try JSONEncoder().encode(saved).write(to: fillsURL(pageID), options: .atomic)
         let size = CanvasSpec.size
-        guard let layerImage = Bitmap.cgImage(premultiplied: layer, width: size, height: size, layout: .rgba),
-              let stampsImage = Bitmap.cgImage(premultiplied: stamps, width: size, height: size, layout: .rgba),
-              let thumbImage = Bitmap.cgImage(
-                premultiplied: thumbnail, width: thumbnailSize, height: thumbnailSize, layout: .bgra)
+        for (layer, bytes) in layers {
+            guard let image = Bitmap.cgImage(premultiplied: bytes, width: size, height: size, layout: .rgba)
+            else { throw Bitmap.Failure.encodeFailed }
+            let url = layer == .paint ? layerURL(pageID) : stampsURL(pageID)
+            try Bitmap.png(image).write(to: url, options: .atomic)
+        }
+        guard let thumbImage = Bitmap.cgImage(
+            premultiplied: thumbnail, width: thumbnailSize, height: thumbnailSize, layout: .bgra)
         else { throw Bitmap.Failure.encodeFailed }
-        try Bitmap.png(layerImage).write(to: layerURL(pageID), options: .atomic)
-        try Bitmap.png(stampsImage).write(to: stampsURL(pageID), options: .atomic)
         try Bitmap.png(thumbImage).write(to: thumbnailURL(pageID), options: .atomic)
     }
 

@@ -271,11 +271,24 @@ final class CanvasRenderer {
 
     /// Premultiplied BGRA8, `pixels`².
     func snapshot(pixels: Int) -> Data {
+        composite(pixels: pixels).map { gpu.download($0, bytesPerPixel: 4) } ?? Data()
+    }
+
+    /// `layers` in full and a `snapshot`, all as of this call.
+    func read(_ layers: Set<CanvasLayer>, snapshotPixels: Int) async throws
+        -> (layers: [CanvasLayer: Data], snapshot: Data) {
+        guard let picture = composite(pixels: snapshotPixels) else { throw RenderContext.ReadbackFailed() }
+        let layers = Array(layers)
+        let bytes = try await gpu.read(layers.map(texture) + [picture])
+        return (Dictionary(uniqueKeysWithValues: zip(layers, bytes)), bytes[layers.count])
+    }
+
+    private func composite(pixels: Int) -> MTLTexture? {
         let target = gpu.makeTexture(.bgra8Unorm, pixels, pixels, usage: [.renderTarget, .shaderRead])
-        guard let commands = gpu.queue.makeCommandBuffer() else { return Data() }
+        guard let commands = gpu.queue.makeCommandBuffer() else { return nil }
         encodeComposite(into: target, commands: commands)
         commands.commit()
-        return gpu.download(target, bytesPerPixel: 4)
+        return target
     }
 
     /// Premultiplied RGBA8, the whole canvas.

@@ -22,7 +22,11 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         self.window = window
     }
 
-    func sceneDidEnterBackground(_ scene: UIScene) {
+    func sceneWillResignActive(_ scene: UIScene) { saveOpenPage() }
+
+    func sceneDidEnterBackground(_ scene: UIScene) { saveOpenPage() }
+
+    private func saveOpenPage() {
         guard let model else { return }
         let task = UIApplication.shared.beginBackgroundTask(withName: "save artwork")
         Task { @MainActor in

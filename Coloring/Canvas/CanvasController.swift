@@ -49,7 +49,10 @@ final class CanvasController: ObservableObject {
     private var stroke: StrokeBuilder?
     private var strokeSeed: UInt64 = 0
     private var isDirty = false
+    /// The layers edited since they were last saved: the others' files are up to date.
+    private var editedLayers: Set<CanvasLayer> = []
     private var saveTask: Task<Void, Never>?
+    private var writing: Task<Void, Never>?
 
     static let thumbnailPixels = 512
     // Page opens appear under Points of Interest in Instruments, against the spec's
@@ -230,7 +233,7 @@ final class CanvasController: ObservableObject {
     private func record(_ edit: CanvasEdit) {
         undo.push(edit)
         canUndo = true
-        markDirty()
+        markDirty(edit)
     }
 
     func undoLast() {
@@ -252,7 +255,7 @@ final class CanvasController: ObservableObject {
             }
         }
         canUndo = !undo.isEmpty
-        markDirty()
+        markDirty(edit)
         view.setNeedsRedraw()
     }
 
@@ -269,13 +272,14 @@ final class CanvasController: ObservableObject {
 
     // MARK: - Saving
 
-    private func markDirty() {
+    private func markDirty(_ edit: CanvasEdit) {
         isDirty = true
+        editedLayers.formUnion(edit.layers)
         // Something new to keep: the photo button comes back.
         photoSave = .ready
         saveTask?.cancel()
         // Debounced: a child mid-scribble triggers dozens of edits a minute, and each
-        // save reads back 16 MB from the GPU.
+        // save reads back 16 MB per edited layer from the GPU.
         saveTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 1_000_000_000)
             guard !Task.isCancelled else { return }
@@ -283,22 +287,34 @@ final class CanvasController: ObservableObject {
         }
     }
 
+    /// One at a time and in order: an older copy must not land on top of a newer one.
     func save() async {
-        guard isDirty, let renderer else { return }
-        isDirty = false
-        let layer = renderer.bytes(of: .paint)
-        let stamps = renderer.bytes(of: .stamps)
-        let thumbnail = renderer.snapshot(pixels: Self.thumbnailPixels)
-        if let image = Bitmap.cgImage(premultiplied: thumbnail, width: Self.thumbnailPixels,
-                                      height: Self.thumbnailPixels, layout: .bgra) {
-            onThumbnail?(page.id, UIImage(cgImage: image))
+        let previous = writing
+        let task = Task {
+            await previous?.value
+            await write()
         }
+        writing = task
+        await task.value
+    }
+
+    private func write() async {
+        guard isDirty, let renderer else { return }
+        let fills = self.fills, edited = editedLayers
+        isDirty = false
+        editedLayers = []
         do {
-            try await store.save(page.id, drawing: page.drawing, fills: fills, layer: layer, stamps: stamps, thumbnail: thumbnail,
-                                 thumbnailSize: Self.thumbnailPixels)
+            let copy = try await renderer.read(edited, snapshotPixels: Self.thumbnailPixels)
+            if let image = Bitmap.cgImage(premultiplied: copy.snapshot, width: Self.thumbnailPixels,
+                                          height: Self.thumbnailPixels, layout: .bgra) {
+                onThumbnail?(page.id, UIImage(cgImage: image))
+            }
+            try await store.save(page.id, drawing: page.drawing, fills: fills, layers: copy.layers,
+                                 thumbnail: copy.snapshot, thumbnailSize: Self.thumbnailPixels)
         } catch {
             isDirty = true
-            assertionFailure("save failed for \(page.id): \(error)")
+            editedLayers.formUnion(edited)
+            assert(error is RenderContext.ReadbackFailed, "save failed for \(page.id): \(error)")
         }
     }
 
@@ -317,9 +333,9 @@ final class CanvasController: ObservableObject {
         guard photoSave == .ready || photoSave == .denied, let renderer else { return }
         photoSave = .saving
         let pixels = CanvasSpec.size
-        let snapshot = renderer.snapshot(pixels: pixels)
+        let snapshot = try? await renderer.read([], snapshotPixels: pixels).snapshot
         let png = await Task.detached(priority: .userInitiated) {
-            Bitmap.cgImage(premultiplied: snapshot, width: pixels, height: pixels, layout: .bgra)
+            snapshot.flatMap { Bitmap.cgImage(premultiplied: $0, width: pixels, height: pixels, layout: .bgra) }
                 .flatMap { try? Bitmap.png($0) }
         }.value
         guard let png else {
