@@ -83,11 +83,10 @@ final class StoreScreenshots: XCTestCase {
         snap("03-stamps")
         app.buttons["tool-stamp"].tap()
         closePage()
-        closeCategory()
 
-        // The child's own color, used once and its sliders open again.
-        openCategory("02-farm")
-        openPage("02-pig")
+        // The child's own color, used once and its sliders open again. Same category:
+        // back on the home screen the farm card is hard to land a tap on.
+        openPage("02-triceratops")
         app.buttons["tool-crayon"].tap()
         app.buttons["color-custom"].tap()
         let hue = element("custom-hue")
@@ -123,6 +122,8 @@ final class StoreScreenshots: XCTestCase {
         let scroller = app.scrollViews.firstMatch
         for _ in 0..<8 where !onScreen(card) { scroller.swipeLeft() }
         for _ in 0..<8 where !onScreen(card) { scroller.swipeRight() }
+        // A tap while the swipe still coasts lands on whichever card slid under it.
+        Thread.sleep(forTimeInterval: 1)
         card.tap()
         XCTAssertTrue(element("category-back").waitForExistence(timeout: 5), id)
     }
@@ -136,6 +137,7 @@ final class StoreScreenshots: XCTestCase {
         let card = element("page-\(id)")
         let scroller = app.scrollViews.firstMatch
         for _ in 0..<4 where !onScreen(card) { scroller.swipeUp() }
+        Thread.sleep(forTimeInterval: 1)
         card.tap()
         XCTAssertTrue(canvas.waitForExistence(timeout: 10), id)
         // Touches before the page has loaded are dropped.
