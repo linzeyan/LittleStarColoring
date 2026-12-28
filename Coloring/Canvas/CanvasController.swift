@@ -32,11 +32,15 @@ final class CanvasController: ObservableObject {
     @Published var stamp: Stamp = Stamps.available[0]
     @Published var panel: Panel?
     @Published private(set) var canUndo = false
+    /// The fills are exactly the example coloring: there is nothing for its button to do.
+    @Published private(set) var showsSample = false
     @Published private(set) var isLoaded = false
     @Published private(set) var loadError: String?
     @Published private(set) var photoSave = PhotoSave.ready
 
     let view: CanvasView
+    /// The page colored in as its example, small, for the button that does it.
+    let sampleImage: UIImage
     /// Called with every fresh thumbnail, so the home screen shows the work immediately
     /// rather than after the PNG finishes encoding.
     var onThumbnail: ((String, UIImage) -> Void)?
@@ -44,7 +48,11 @@ final class CanvasController: ObservableObject {
     private let store: ArtworkStore
     private var renderer: CanvasRenderer?
     private var regions: RegionMap?
-    private var fills: [UInt8: RGBA] = [:]
+    private var fills: [UInt8: RGBA] = [:] {
+        didSet { showsSample = fills == sampleFills }
+    }
+    /// Without the white regions, as `fills` leaves them out too.
+    private var sampleFills: [UInt8: RGBA] = [:]
     private var undo = UndoStack()
     private var stroke: StrokeBuilder?
     private var strokeSeed: UInt64 = 0
@@ -77,6 +85,7 @@ final class CanvasController: ObservableObject {
     init(page: Page, store: ArtworkStore) {
         self.page = page
         self.store = store
+        sampleImage = UIImage(contentsOfFile: page.sampleThumbnailURL.path) ?? UIImage()
         view = CanvasView(device: RenderContext.shared.device)
         view.onDraw = { [weak self] layer in self?.renderer?.draw(in: layer) }
         view.onBegan = { [weak self] in self?.began($0) }
@@ -135,6 +144,7 @@ final class CanvasController: ObservableObject {
             }.value
             Self.signposter.endInterval("open: page", step)
             regions = assets.regions
+            sampleFills = assets.sampleFills.filter { $0.value != .white }
             fills = assets.artwork.fills
             step = Self.signposter.beginInterval("open: upload")
             renderer = CanvasRenderer(assets: assets)
@@ -228,6 +238,26 @@ final class CanvasController: ObservableObject {
         renderer.setFill(color, region: region)
     }
 
+    /// The page colored in as its example, in one undoable step. Paint and stamps stay, as
+    /// with the bucket: only the fills change.
+    func fillWithSample() {
+        guard stroke == nil, let renderer, !showsSample else { return }
+        panel = nil
+        // ↶ and 📷 are what comes next, and both live in the side column.
+        sideColumnOpen = true
+        let old = fills
+        replaceFills(with: sampleFills, renderer: renderer)
+        record(.sample(fills: old))
+        view.setNeedsRedraw()
+    }
+
+    private func replaceFills(with new: [UInt8: RGBA], renderer: CanvasRenderer) {
+        for region in Set(fills.keys).union(new.keys) {
+            renderer.setFill(new[region] ?? .white, region: region)
+        }
+        fills = new
+    }
+
     // MARK: - Undo
 
     private func record(_ edit: CanvasEdit) {
@@ -241,6 +271,8 @@ final class CanvasController: ObservableObject {
         switch edit {
         case .fill(let region, let old, _):
             apply(fill: old, region: region, renderer: renderer)
+        case .sample(let fills):
+            replaceFills(with: fills, renderer: renderer)
         case .raster(let rect, let before):
             for (layer, bytes) in before {
                 renderer.restore(rect, layer, from: bytes)

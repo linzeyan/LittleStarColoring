@@ -70,6 +70,43 @@ final class CanvasControllerTests: XCTestCase {
         XCTAssertEqual(back.layer, painted.layer)
     }
 
+    /// The example replaces a child's fills, so taking it back must return every one of them
+    /// in a single ↶ — and it must never cost them what they drew.
+    func testExampleColoringIsOneUndoableStepThatKeepsTheDrawing() async throws {
+        draw(.brush(.marker), y: 400)
+        controller.colorIndex = 0
+        controller.select(.bucket)
+        controller.view.onBegan?(.init(point: SIMD2(4, 4), time: 0))
+        await controller.save()
+        let mine = try await saved()
+        XCTAssertEqual(mine.fills, [1: Palette.colors[0]])
+
+        controller.fillWithSample()
+        XCTAssertTrue(controller.showsSample)
+        await controller.save()
+        let example = try await saved()
+        XCTAssertEqual(example.fills, try controller.page.sampleFills().filter { $0.value != .white })
+        XCTAssertEqual(example.layer, mine.layer)
+
+        controller.undoLast()
+        XCTAssertFalse(controller.showsSample)
+        await controller.save()
+        let back = try await saved()
+        XCTAssertEqual(back.fills, mine.fills)
+        XCTAssertEqual(back.layer, mine.layer)
+    }
+
+    /// Before any tool is picked the side column is away, and with it the only way back.
+    func testExampleColoringBringsOutUndo() {
+        XCTAssertFalse(controller.sideColumnOpen)
+        controller.fillWithSample()
+        XCTAssertTrue(controller.sideColumnOpen)
+        XCTAssertTrue(controller.canUndo)
+        controller.fillWithSample()
+        controller.undoLast()
+        XCTAssertFalse(controller.canUndo, "a second tap on a finished example must not add a step")
+    }
+
     /// Leaving the page while the autosave is still writing: the last stroke must land.
     func testEditDuringASaveIsSavedByTheNextOne() async throws {
         draw(.brush(.marker), y: 400)

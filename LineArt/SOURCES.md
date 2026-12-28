@@ -1,233 +1,217 @@
 # Line art sources
 
-Every page is generated locally with **Z-Image-Turbo, 8-bit MLX quantization**
-(`AbstractFramework/z-image-turbo-8bit`, a derivative of Tongyi-MAI/Z-Image-Turbo).
-A picked page with a small flaw is fixed with **Qwen-Image-Edit-2511, 8-bit MLX
-quantization** (`AbstractFramework/qwen-image-edit-2511-8bit`). A page whose model
-column says `bf16` was generated with **Z-Image-Turbo in bf16** instead
-(`mlx-community/Z-Image-Turbo-bf16`, the same model unquantized). License of all three:
-**Apache 2.0**, stated in each model card and its LICENSE.md. Generated: 2026-10-17;
-the fish redrawn 2026-10-22; 57 pages (every `bf16` row but the fish) redrawn 2026-10-23.
+Every page starts as a flat-color illustration generated locally with **Z-Image-Turbo**
+(Tongyi-MAI; `mlx-community/Z-Image-Turbo-bf16`, the unquantized weights converted to MLX).
+License: **Apache 2.0**, stated in the model card and its LICENSE.md. Generated: 2026-12-28.
+
+`tools/build_pages.py` turns the illustration into the page: the lines run where two of
+its colors meet, and those colors are the page's example coloring.
 
 ## How each page is made
 `tools/generate_pages.py` reads this file: the style lines below and the table.
 ```
-uv run tools/generate_pages.py generate   # seeds 1–3 per page → LineArt/candidates/
-uv run tools/generate_pages.py review     # candidates through the page pipeline, as sheets
-uv run tools/generate_pages.py edit       # Qwen-Image-Edit on the picked seed, per the edit column
-uv run tools/generate_pages.py pick       # the picked seed (or its edit) → LineArt/sources/
+uv run tools/generate_pages.py generate --seeds 1 2   # → LineArt/candidates/
+uv run tools/generate_pages.py review                 # built like the app's pages, as sheets
+uv run tools/generate_pages.py blind                  # a vision model names each drawing unprompted
+uv run tools/generate_pages.py report                 # which seeds pass both
+uv run tools/generate_pages.py pick                   # the table's seeds → LineArt/sources/
+make pages
 ```
-Generation: `--steps 8 --guidance 0 --width 1024 --height 1024`, prompt = style + subject.
-An edit is one Qwen pass, or several joined by ` → ` that run in turn, each on the result
-of the one before; `[N] ` before a pass sets its seed (default 1).
-Styles, one per category; a style line starts with the categories it styles, and a
-page's prompt is its category's style + its subject. A line led by single pages
-(`category/page`) styles just those, over their category's: how a category is drawn
-can't change without breaking the pages that reproduce from it. A style says how to draw, never
-what: an object or part it names (tyres, the sun, horns) turns up on every page it styles.
+Generation: 768×768, 8 steps, prompt = the style with the row's subject and colors in it.
+Styles, one per category; a line led by single pages (`category/page`) styles just those.
+A style says how to draw, never what: an object it names turns up on every page it styles.
+`names` are the answers that count as recognizing the drawing.
 
-> 02-farm 03-wild 04-sea 05-birds 06-bugs 07-dinosaurs 12-buildings: 給三歲小孩的日本手繪風格著色圖，像日本繪本裡的可愛插畫，造型圓潤簡單、比例自然；黑色線條柔和但連續，像用粗簽字筆一筆畫完，每個形狀的輪廓都完整封閉、沒有斷開，沒有毛邊或短短的筆觸；只有黑色線條和純白背景，所有形狀裡面都留白，不上色，沒有灰色，沒有陰影，沒有網點，除了小小的眼睛以外沒有塗黑的地方；沒有背景物件，沒有地面，沒有文字，沒有人物；單一主體置中，大塊簡單的區域。主體是：
-> 01-vehicles: 給小孩的著色圖，像日本交通工具繪本裡的插畫，造型清楚好認，比例接近真實但簡化；交通工具沒有眼睛、沒有臉、沒有表情；黑色線條乾淨、連續、粗細一致，像用粗簽字筆畫的，每個形狀的輪廓都完整封閉、沒有斷開，沒有毛邊或短短的筆觸；只有黑色線條和純白背景，所有形狀裡面都留白，不上色，沒有灰色，沒有陰影，沒有網點，沒有塗黑的地方；沒有背景物件，沒有地面，沒有文字，沒有人物；單一主體置中，大塊簡單的區域。主體是：
-> 08-plants: 給小孩的著色圖，像植物圖鑑裡簡化過的線描插畫，造型自然優雅；植物沒有眼睛、沒有臉、沒有表情，葉脈只畫幾條主要的線；黑色線條乾淨、連續、粗細一致，像用粗簽字筆畫的，每個形狀的輪廓都完整封閉、沒有斷開，沒有毛邊或短短的筆觸；只有黑色線條和純白背景，所有形狀裡面都留白，不上色，沒有灰色，沒有陰影，沒有網點，沒有塗黑的地方；沒有背景物件，沒有地面，沒有文字，沒有人物；單一主體置中，大塊簡單的區域。主體是：
-> 09-fruit 10-vegetables: 給小孩的著色圖，像日本繪本裡的蔬果插畫，造型飽滿、比例真實，看起來很新鮮；蔬果沒有眼睛、沒有臉、沒有表情、沒有手腳；黑色線條乾淨、連續、粗細一致，像用粗簽字筆畫的，每個形狀的輪廓都完整封閉、沒有斷開，沒有毛邊或短短的筆觸；只有黑色線條和純白背景，所有形狀裡面都留白，不上色，沒有灰色，沒有陰影，沒有網點，沒有塗黑的地方；沒有背景物件，沒有地面，沒有文字，沒有人物；單一主體置中，大塊簡單的區域。主體是：
-> 11-food: 給小孩的著色圖，像日本料理繪本裡的點心插畫，造型圓潤，看起來很好吃；食物沒有眼睛、沒有臉、沒有表情、沒有手腳；黑色線條乾淨、連續、粗細一致，像用粗簽字筆畫的，每個形狀的輪廓都完整封閉、沒有斷開，沒有毛邊或短短的筆觸；只有黑色線條和純白背景，所有形狀裡面都留白，不上色，沒有灰色，沒有陰影，沒有網點，沒有塗黑的地方；沒有背景物件，沒有地面，沒有文字，沒有人物；單一主體置中，大塊簡單的區域。主體是：
-> 13-sky: 給小孩的著色圖，像日本繪本裡的大自然小插畫，線條柔和流暢；沒有眼睛、沒有臉、沒有表情；黑色線條乾淨、連續、粗細一致，像用粗簽字筆畫的，每個形狀的輪廓都完整封閉、沒有斷開，沒有毛邊或短短的筆觸；只有黑色線條和純白背景，所有形狀裡面都留白，不上色，沒有灰色，沒有陰影，沒有網點，沒有塗黑的地方；沒有背景物件，沒有地面，沒有文字，沒有人物；單一主體置中，大塊簡單的區域。主體是：
-> 14-fantasy: 給小孩的著色圖，像歐洲童話書裡的奇幻生物插畫，神氣、優雅、帥氣的造型，線條流暢有力，鬃毛、羽毛和尾巴用幾條大的弧線畫；黑色線條乾淨、連續、粗細一致，像用粗簽字筆畫的，每個形狀的輪廓都完整封閉、沒有斷開，沒有毛邊或短短的筆觸；只有黑色線條和純白背景，所有形狀裡面都留白，不上色，沒有灰色，沒有陰影，沒有網點，除了小小的眼睛以外沒有塗黑的地方；沒有背景物件，沒有地面，沒有文字，沒有人物；單一主體置中，大塊簡單的區域。主體是：
-> 15-zodiac: 給小孩的著色圖，像中國年畫和剪紙裡的吉祥動物，喜氣、圓潤飽滿的造型，簡化成幾個大塊的形狀，用很少的流暢粗線條畫，比例自然，毛和鱗片都只畫外輪廓、裡面不畫紋路；黑色線條乾淨、連續、粗細一致，像用粗簽字筆畫的，每個形狀的輪廓都完整封閉、沒有斷開，沒有毛邊或短短的筆觸；只有黑色線條和純白背景，所有形狀裡面都留白，不上色，沒有灰色，沒有陰影，沒有網點，除了小小的眼睛以外沒有塗黑的地方；沒有背景物件，沒有地面，沒有文字，沒有人物；單一主體置中，大塊簡單的區域。主體是：
-> 16-constellations: 給小孩的著色圖，像古典星座圖裡的優雅插畫，神秘、帥氣的造型，線條流暢有力，用幾條大的弧線畫、形狀裡面不畫紋路；黑色線條乾淨、連續、粗細一致，像用粗簽字筆畫的，每個形狀的輪廓都完整封閉、沒有斷開，沒有毛邊或短短的筆觸；只有黑色線條和純白背景，所有形狀裡面都留白，不上色，沒有灰色，沒有陰影，沒有網點，除了小小的眼睛以外沒有塗黑的地方；沒有背景物件，沒有地面，沒有文字，沒有人物；單一主體置中，大塊簡單的區域。主體是：
-> 07-dinosaurs/01-t-rex 07-dinosaurs/06-ankylosaurus 07-dinosaurs/08-spinosaurus 07-dinosaurs/09-parasaurolophus: 給小孩的著色圖，像博物館恐龍圖鑑裡的線描插畫，外形和比例照真實的恐龍復原圖，不是卡通，不是圓滾滾的可愛造型；黑色線條乾淨、連續、粗細一致，像用粗簽字筆畫的，每個形狀的輪廓都完整封閉、沒有斷開，沒有毛邊或短短的筆觸；只有黑色線條和純白背景，所有形狀裡面都留白，不上色，沒有灰色，沒有陰影，沒有網點，除了小小的眼睛以外沒有塗黑的地方；沒有背景物件，沒有地面，沒有文字，沒有人物；單一主體置中，大塊簡單的區域。主體是：
-> 16-constellations/03-gemini 16-constellations/06-virgo 16-constellations/09-sagittarius 16-constellations/11-aquarius: 給小孩的著色圖，像古典星座圖裡的優雅插畫，線條流暢有力，用幾條大的弧線畫、形狀裡面不畫紋路；人物穿著簡單的衣服，臉只畫小小的眼睛，沒有誇張的表情；黑色線條乾淨、連續、粗細一致，像用粗簽字筆畫的，每個形狀的輪廓都完整封閉、沒有斷開，沒有毛邊或短短的筆觸；只有黑色線條和純白背景，所有形狀裡面都留白，不上色，沒有灰色，沒有陰影，沒有網點，除了小小的眼睛以外沒有塗黑的地方；沒有背景物件，沒有地面，沒有文字，沒有星星；主體置中，大塊簡單的區域。主體是：
+Seeds from 21 up are not drawings but edits: no seed got that page right, so one thing in the
+named candidate was changed with Qwen-Image-Edit-2511 (`AbstractFramework/qwen-image-edit-2511-8bit`,
+Apache 2.0; 768×768, 20 steps, seed 1). Each prompt ends with "Keep everything else exactly as it is:
+the same flat colours, the same thick black outlines, the same plain background."
+- `06-ankylosaurus` s21 from s5: "Remove the two long upright ears from this dinosaur's head, so that the top of its head and neck is one smooth line."
+- `07-nine-tailed-fox` s21 from s4: "Remove the lowest tail on the right side of the picture, the one lying on the ground next to the fox's foot; there is only plain blue background in its place."
+- `10-plesiosaur` s24 from s4: no model; its two legs are painted over with four plain paddles by a script, as every edit gave them claws or fringes.
 
-A seed is rejected if it has:
-- fewer than 2 colorable regions;
-- regions too small for a finger;
-- an outline leak;
-- a person or rider in the picture;
-- a face on a vehicle, plant, fruit, food or sky page;
-- a solid black fill;
-- a look-alike of a known character;
-- a shape that doesn't read as its subject;
-- an odd body: extra or missing legs, a limb bent the wrong way.
+> 02-farm 03-wild 04-sea 05-birds 06-bugs 09-fruit 10-vegetables 11-food 16-constellations: 吉卜力動畫資深人物設計師畫的平塗插畫，宮崎駿的手繪感，比例自然、神態沉穩，不可愛化，簡化成幾塊大形狀。{subject} Colors: {colors}。每個形狀都用粗細一致的粗黑線完整框起來，線條沒有斷開，裡面只填一種平整乾淨的顏色，像剪紙一樣：沒有陰影、沒有亮部、沒有漸層、沒有紋理。{background} plain flat background，背景是單一的純色，主體四周留白，畫面裡沒有其他東西，沒有地面，沒有文字。
+> 01-vehicles 11-food/01-ice-cream 11-food/09-sandwich 13-sky/10-earth 08-plants/02-sunflower 08-plants/04-rose 12-buildings/04-lighthouse 12-buildings/06-igloo: 鳥山明風格的平塗插畫，造型短胖圓潤又厚實、零件又少又大、線條肯定俐落，像迷你模型，沒有臉，沒有表情。{subject} Colors: {colors}。每個形狀都用粗細一致的粗黑線完整框起來，線條沒有斷開，裡面只填一種平整乾淨的顏色，像剪紙一樣：沒有陰影、沒有亮部、沒有漸層、沒有紋理。{background} plain flat background，背景是單一的純色，主體四周留白，畫面裡沒有其他東西，沒有地面，沒有文字。
+> 03-wild/03-giraffe 07-dinosaurs 14-fantasy 15-zodiac: 鳥山明風格的平塗插畫，造型飽滿厚實、線條肯定俐落、姿態有力，不可愛化，簡化成幾塊大形狀。{subject} Colors: {colors}。每個形狀都用粗細一致的粗黑線完整框起來，線條沒有斷開，裡面只填一種平整乾淨的顏色，像剪紙一樣：沒有陰影、沒有亮部、沒有漸層、沒有紋理。{background} plain flat background，背景是單一的純色，主體四周留白，畫面裡沒有其他東西，沒有地面，沒有文字。
+> 08-plants 12-buildings 13-sky: 新海誠動畫美術風格的平塗插畫，造型真實優雅、顏色清澈明亮，簡化成幾塊大形狀。{subject} Colors: {colors}。每個形狀都用粗細一致的粗黑線完整框起來，線條沒有斷開，裡面只填一種平整乾淨的顏色，像剪紙一樣：沒有陰影、沒有亮部、沒有漸層、沒有紋理。{background} plain flat background，背景是單一的純色，主體四周留白，畫面裡沒有其他東西，沒有地面，沒有文字。
 
-The copy in `LineArt/sources/` is converted to grayscale, which the page pipeline reads anyway.
-
-| page | subject (prompt suffix) | model | seed | edit |
+| page | subject | colors | names | seed |
 |---|---|---|---|---|
-| 01-vehicles/01-car | 一台圓圓的小汽車，斜側面，正在往前開 | | 3 |  |
-| 01-vehicles/02-bus | 一台公車，正側面，像交通工具圖鑑裡的線描插畫，車身是簡單的長方形，有一排四個大窗戶、一扇車門，兩個車輪都是空心的圓圈、裡面有一個小圓圈，輪胎不塗黑，線條簡單 | bf16 | 3 |  |
-| 01-vehicles/03-train | 一個簡單的蒸汽火車頭，側面，有煙囪、三個大大的車輪和駕駛室，沒有煙，沒有鐵軌 | | 2 | 把每個車輪中間的小圓圈去掉，車輪只留一個大圓圈 |
-| 01-vehicles/04-airplane | 一架正在往上飛的客機，側面，有一排圓窗戶 | | 1 |  |
-| 01-vehicles/05-helicopter | 一架直升機，正側面，圓圓的機身、大大的駕駛艙窗戶、細長的尾桿，頂上一組螺旋槳，下面是兩條滑橇起落架，線條簡單 | bf16 | 3 | [2] 把機身中間那扇門左邊斷斷續續的虛線補成光滑的實線，粗細跟其他線條一樣，門的外框是一個完整的圓角長方形 → 把兩扇門中間那條歪歪扭扭的線改成一條光滑的直線 |
-| 01-vehicles/06-rocket | 一枚往上衝的火箭，有圓窗戶和三片尾翼，火箭底部噴出一團大火焰：火焰上寬下尖，邊緣有三個往下的波浪尖角，像一朵倒過來的大火苗，裡面再套一個小一點的火苗形狀，火焰的輪廓完整封閉 |  | 1 |  |
-| 01-vehicles/07-sailboat | 一艘帆船，兩片帆被風吹得鼓鼓的 | | 1 |  |
-| 01-vehicles/08-fire-truck | 一台圓圓胖胖的玩具消防車，側面，車頂有一把短梯子，車身簡單、沒有細線 | | 2 |  |
-| 01-vehicles/09-excavator | 一台圓圓胖胖的玩具挖土機，側面，舉起一個大大的圓弧形鏟斗，下面是一條圓角長方形的履帶，整台車只用少少幾條粗線畫 | | 3 |  |
-| 01-vehicles/10-hot-air-balloon | 一個熱氣球，氣球上有幾條大的直條紋，下面掛著籃子 | | 1 |  |
-| 01-vehicles/11-tractor | 一台有大大後輪的拖拉機，側面 | | 3 |  |
-| 01-vehicles/12-submarine | 一艘潛水艇，側面，有潛望鏡、螺旋槳和幾個圓形窗戶，旁邊有幾個泡泡 | | 3 |  |
-| 02-farm/01-cow | 一頭站著的乳牛，正側面，像動物圖鑑裡的乳牛，比例真實：大大的身體、四條直直的腿、頭上兩隻短角，身上有四塊大斑點，斑點只畫輪廓、裡面留白，不是卡通，沒有表情 | bf16 | 3 |  |
-| 02-farm/02-pig | 一隻開心地跳起來的小豬，耳朵飛起來，張嘴大笑 | | 1 |  |
-| 02-farm/03-sheep | 一隻站著的綿羊，正側面，身體是一大團蓬蓬的羊毛，露出頭和四隻細腳，比例真實，沒有表情 | bf16 | 3 |  |
-| 02-farm/04-hen | 一隻母雞張開翅膀咯咯叫，很驕傲的表情 | | 1 |  |
-| 02-farm/05-chick | 一隻剛從蛋殼裡跳出來的小雞，頭上還頂著一片蛋殼，驚訝地張大嘴巴 | | 2 |  |
-| 02-farm/06-duck | 一隻搖搖擺擺走路的鴨子，張嘴呱呱叫 | | 3 |  |
-| 02-farm/07-rabbit | 一隻趴著的兔子，正側面，像動物圖鑑裡的兔子，比例真實：身體像一顆光滑的蛋形，長長的耳朵往後貼著，短短的圓尾巴；全身的輪廓是一條光滑的粗線，胸前和身上沒有毛的筆觸，不是卡通，沒有表情 | bf16 | 2 |  |
-| 02-farm/08-dog | 一隻坐著搖尾巴的小狗，吐著舌頭，一隻耳朵翹起來 | | 1 | 把小狗斷開的輪廓線連起來，變成一條光滑、連續、完全封閉的黑色線條 |
-| 02-farm/09-cat | 一隻在伸懶腰的小貓，前腳往前伸，屁股翹起來，打著哈欠 | | 2 |  |
-| 02-farm/10-goat | 一隻抬頭咩咩叫的山羊，嘴巴張開 | | 3 | 把黑色的蹄子改成只有黑色輪廓線、裡面留白；羊角要保留，只留黑色輪廓線、裡面留白 |
-| 02-farm/11-mouse | 一隻小老鼠，雙手抱著一塊起司，偷偷地笑 | | 1 |  |
-| 02-farm/12-donkey | 一隻踢起一隻後腳的驢子，調皮地吐舌頭 | | 2 |  |
-| 03-wild/01-lion | 一隻仰頭大吼的小獅子，蓬蓬的鬃毛，很可愛一點都不可怕 | | 1 | 把獅子鬃毛外圈斷開的輪廓線連成一條完整封閉的黑色線條，鬃毛裡面的灰色短線去掉 |
-| 03-wild/02-elephant | 一隻把長鼻子舉高噴水的大象，開心地閉著眼睛 | | 1 |  |
-| 03-wild/03-giraffe | 一隻長頸鹿，嘴裡咬著幾片葉子，害羞地微笑 | | 2 | 把長頸鹿身上灰色的斑點改成只有黑色輪廓線、裡面留白的斑點，腳底不要塗黑 |
-| 03-wild/04-zebra | 一隻在奔跑的斑馬，鬃毛飄起來，興奮的表情 | | 3 | 把斑馬身上的黑色條紋改成一條一條的黑色細線（只是線，不要畫成封閉的形狀）；鬃毛只畫一條外輪廓、裡面不要分格；蹄子和尾巴只留輪廓線、裡面留白 |
-| 03-wild/05-monkey | 一隻坐著的猴子，側面，像動物圖鑑裡的獼猴，比例真實：細長的手腳、長長的尾巴彎在身旁，手裡拿著一根香蕉，不是卡通，沒有表情 | bf16 | 1 |  |
-| 03-wild/06-tiger | 一隻趴著的小老虎，下巴靠在前腳上，眨眼 | | 1 | 把老虎身上灰色的條紋改成和外輪廓一樣粗細的黑色單線，不要塗滿；老虎的外輪廓是一條完整封閉、沒有缺口的黑色線條 |
-| 03-wild/07-bear | 一隻坐著的熊，雙手抱著一罐蜂蜜，舔著嘴唇 | | 2 |  |
-| 03-wild/08-hippo | 一隻張大嘴巴打哈欠的河馬 | | 2 | 把張大的嘴巴裡面改成留白，只留嘴巴和舌頭的黑色輪廓線 |
-| 03-wild/09-panda | 一隻坐著吃竹子的熊貓，像動物圖鑑裡的熊貓，比例真實；這是讓小朋友自己塗色的線稿，所以熊貓的耳朵、眼圈、手臂和腿都只畫一條外輪廓線，裡面全部留白，畫面上沒有任何黑色色塊，不是卡通，沒有表情 | bf16 | 2 | 把熊貓眼圈和耳朵裡面的灰色改成白色；眼圈保留成兩個空心的橢圓形黑色輪廓，耳朵保留黑色輪廓 → 把兩隻耳朵裡面的黑色改成白色，只留黑色輪廓 |
-| 03-wild/10-koala | 一隻抱著樹枝睡覺的無尾熊 | | 2 | 把無尾熊頭頂和兩隻耳朵相接的地方的輪廓線連起來，沒有缺口；耳朵、頭、身體和手腳都是完整封閉的黑色線條 |
-| 03-wild/11-kangaroo | 一隻在跳的袋鼠，肚子的口袋裡有一隻探出頭的小袋鼠 | | 2 |  |
-| 03-wild/12-rhino | 一隻低著頭往前衝的犀牛，認真的表情 | | 3 |  |
-| 04-sea/01-fish | 一條側面在游泳的小魚，橢圓形的身體，有大大的扇形尾鰭、背鰭和腹鰭，頭和身體之間有一條弧線，身上有三排大大的半圓形鱗片，圓圓的眼睛，嘟著嘴吐出三個大大的圓泡泡；所有的線都是一樣粗的黑線，沒有細線 | bf16 | 3 |  |
-| 04-sea/02-whale | 一隻從頭頂噴出水柱的鯨魚，開心地笑 | | 3 |  |
-| 04-sea/03-dolphin | 一隻弓著身體跳起來的海豚，開心地叫 | | 1 |  |
-| 04-sea/04-octopus | 一隻揮舞著八隻腳在跳舞的章魚，嘟著嘴 | | 2 |  |
-| 04-sea/05-crab | 一隻舉起兩隻大螯橫著走的螃蟹，得意地笑 | | 1 |  |
-| 04-sea/06-sea-turtle | 一隻划著四隻鰭在游泳的海龜，悠哉地微笑 | | 1 |  |
-| 04-sea/07-seahorse | 一隻捲著尾巴的海馬，害羞地臉紅 | | 1 | 把海馬斷開的輪廓線連成一條完整封閉的黑色粗線，去掉身上灰色的短線；背鰭用一條黑線和身體隔開，肚子上畫三條彎彎的橫線，把身體分成幾段 |
-| 04-sea/08-shark | 一條側面在游泳的鯊魚，像動物圖鑑裡的鯊魚，比例真實：流線形的長身體、尖尖的頭，背上一片三角形背鰭，尾巴是月牙形尾鰭，身體下面有兩片胸鰭；一條從頭延伸到尾巴的線把上面的背和下面的白肚子分開；眼睛小小的，嘴巴閉著，沒有表情，沒有牙齒 | bf16 | 2 |  |
-| 04-sea/09-lobster | 一隻舉起兩隻大鉗子打招呼的龍蝦，開心的表情 | | 1 |  |
-| 04-sea/10-clownfish | 一隻在游泳的小丑魚，身上有三條寬條紋，眨眼 | | 2 |  |
-| 04-sea/11-jellyfish | 一隻海月水母，像海洋生物圖鑑裡的水母：從側面看，傘蓋是一個寬寬的半圓形，傘蓋裡面有四個馬蹄形的圓圈花紋，傘蓋邊緣下面垂著四條寬寬的波浪形口腕；水母沒有眼睛 | bf16 | 3 | 把傘蓋上的兩個圓圈去掉，傘蓋裡面完全留白 |
-| 04-sea/12-seal | 一隻趴著的海豹，鼻子上頂著一顆有條紋的球，得意地笑 | | 3 |  |
-| 04-sea/13-scallop | 一個微微打開的扇貝貝殼，有放射狀的寬條紋，裡面有一顆珍珠，開心的表情 | | 2 |  |
-| 05-birds/01-bird | 一隻站在樹枝上唱歌的小鳥，張開嘴巴，旁邊飄著兩個音符 | | 1 |  |
-| 05-birds/02-penguin | 一隻站著的國王企鵝，正側面，像動物圖鑑裡的企鵝，比例真實：身體直立修長、高大約是寬的兩倍半，細長微彎的尖嘴跟頭差不多長，頭後面兩側各有一塊逗號形的耳斑，從頭後沿著脖子側面到腳有一條清楚的背和白肚子的分界線，深色的背只畫輪廓、裡面留白，窄長的鰭狀翅膀貼著身體垂下，短腿寬腳掌；不是卡通，沒有表情 | bf16 | 1 | 把企鵝背上、頭上和翅膀上的黑色、灰色和黃色塗色改成白色，但保留它們的黑色外輪廓線和背腹分界線 |
-| 05-birds/03-owl | 一隻站在樹枝上的貓頭鷹，一隻眼睛睜開一隻閉著在眨眼 | | 1 |  |
-| 05-birds/04-peacock | 一隻孔雀，尾巴打開成一把簡單的大扇子，扇子上只有五個大大的圓形花紋，驕傲地抬頭 | | 2 |  |
-| 05-birds/05-flamingo | 一隻火烈鳥（長腳、嘴巴往下彎的粉紅色水鳥），用一隻腳站著，脖子彎成S形，閉著眼睛 | | 1 | 把整張圖改成黑白線稿：所有的粉紅色、紅色和黑色填色都改成白色，只保留黑色輪廓線；火烈鳥本身的形狀、姿勢和表情都要保留 |
-| 05-birds/06-toucan | 一隻嘴裡叼著一顆果子的巨嘴鳥，眼睛彎彎地笑 | | 2 | 把嘴巴尖端的黑色改成留白，只留黑色輪廓線 |
-| 05-birds/07-ostrich | 一隻站著的鴕鳥，側面，長長的脖子、小小的頭、圓圓蓬蓬的身體和兩條長長的腿，比例真實，沒有表情 | bf16 | 3 |  |
-| 05-birds/08-woodpecker | 一隻站在一小截短短的木頭上、用嘴巴啄木頭的啄木鳥，認真的表情，整截木頭都在畫面裡 | | 3 |  |
-| 05-birds/09-parrot | 一隻站在一根短樹枝上的金剛鸚鵡，側面，像鳥類圖鑑裡的鸚鵡，比例真實：彎彎的鉤狀嘴巴、長長的尾羽；身體、翅膀和尾巴的輪廓都是一條光滑、連續、封閉的粗線，羽毛不畫短筆觸，不是卡通，沒有表情 | bf16 | 1 | 把鸚鵡斷開的輪廓線連起來，變成一條光滑、連續、完全封閉的黑色線條 |
-| 05-birds/10-swan | 一隻在水上游的天鵝，頭上戴著小皇冠，翅膀有幾片大羽毛，優雅地閉眼微笑 | | 2 |  |
-| 05-birds/11-pelican | 一隻站著的褐鵜鶘，側面，像鳥類圖鑑裡的鵜鶘，比例真實：嘴巴非常長，跟身體差不多長，下嘴喙下面連著一個像袋子一樣的大喉囊，從嘴尖一直延伸到脖子；短短的腳上有蹼，不是卡通，沒有表情 | bf16 | 3 | 把整隻鳥改成黑白線稿：只有黑色輪廓線，身體裡面全部留白，沒有顏色、沒有灰色 → 把鳥的嘴巴改成鵜鶘的嘴巴：很長，下嘴喙下面掛著一個大大的喉囊 → 把喉囊上的點點去掉，喉囊裡面留白 |
-| 06-bugs/01-butterfly | 一隻張開翅膀在飛的蝴蝶，翅膀上有大大的圓點花紋，開心地笑 | | 2 |  |
-| 06-bugs/02-bee | 一隻抱著一朵小花在飛的蜜蜂，眨眼微笑 | | 3 |  |
-| 06-bugs/03-snail | 一隻背著螺旋殼慢慢爬的蝸牛，伸出觸角，悠哉的表情 | | 2 |  |
-| 06-bugs/04-caterpillar | 一隻毛毛蟲，像昆蟲圖鑑裡的鳳蝶幼蟲，側面，在一根細樹枝上爬：胖胖的身體分成一節一節，身上有幾個大圓點花紋，頭部只是身體最前面那一節，上面沒有眼睛、沒有嘴巴、沒有臉 | bf16 | 2 | 把毛毛蟲頭上的眼睛和嘴巴去掉，頭部只留輪廓和兩根觸角 |
-| 06-bugs/05-ant | 一隻螞蟻，側面，身體分成頭、胸、腹三節，六隻細腳，兩根彎彎的觸角，比例真實，沒有表情 | bf16 | 1 |  |
-| 06-bugs/06-dragonfly | 一隻蜻蜓，從上面看，細長的身體，左右各兩片長長的翅膀，頭上一對大大的圓眼睛，沒有臉，比例真實 | bf16 | 3 |  |
-| 06-bugs/07-grasshopper | 一隻側面的蚱蜢，長長的後腿用力蹬、正要跳起來，興奮的表情 | | 1 |  |
-| 06-bugs/08-spider | 一隻蜘蛛，從上面看，圓圓的身體，左右各四隻腳，沒有臉，比例真實 | bf16 | 1 |  |
-| 06-bugs/09-beetle | 一隻獨角仙，從上面看，頭上有一根大角，背上有兩片大大的硬翅膀，六隻腳，沒有臉，比例真實 | bf16 | 3 |  |
-| 06-bugs/10-mantis | 一隻螳螂，舉起兩隻像鐮刀的前腳，歪著頭，好奇的表情 | | 3 |  |
-| 06-bugs/11-ladybug | 一隻瓢蟲，從上面看，圓圓的背上有一條中線和幾個大大的空心圓點，前面是頭，六隻短腳，沒有臉 | bf16 | 2 |  |
-| 07-dinosaurs/01-t-rex | 一隻正在走路的暴龍，正側面，像博物館恐龍圖鑑的復原圖，比例真實：身體水平，頭又大又深像一個長方形、吻端鈍圓，嘴巴閉著、有像蜥蜴一樣的嘴唇蓋住牙齒，粗長的尾巴筆直往後平舉、不拖地，兩隻非常小的兩指前腳收在胸前，粗壯的後腿三趾著地；不是卡通，沒有表情，一點都不可怕 | bf16 | 1 |  |
-| 07-dinosaurs/02-triceratops | 一隻三角龍，頭上有三根角和一大片圓形的頸盾，低頭聞一朵小花，溫柔的表情 | | 1 | 把三角龍斷開的輪廓線連起來，頭冠、頭、身體和腳都是完整封閉、沒有缺口的黑色線條，身上灰色的斑點去掉 |
-| 07-dinosaurs/03-stegosaurus | 一隻劍龍，背上有一排大大的菱形骨板，在散步，開心地哼歌 | | 2 |  |
-| 07-dinosaurs/04-brachiosaurus | 一隻伸長脖子的腕龍，嘴裡咬著幾片葉子，滿足地瞇著眼睛 | | 2 |  |
-| 07-dinosaurs/05-pterodactyl | 一隻在天上滑翔的翼龍，側面，張開大大的翅膀，長長的尖嘴，頭後面有一個尖尖的冠，比例真實，沒有表情 | bf16 | 1 |  |
-| 07-dinosaurs/06-ankylosaurus | 甲龍（Ankylosaurus），正側面朝左在地上慢慢走，像博物館恐龍圖鑑的復原圖：身體又寬又扁、貼近地面，背上蓋著一排排扁平的圓形甲片；頭小小的、低低的；四條短而粗壯的腿；尾巴從屁股往後平平地拖著，越來越細，尾巴最末端膨大成一團圓圓的硬骨塊，左右兩邊各鼓起一個圓球，像一顆扁扁的大花生；尾巴完全不往上翹，比背部低；不是卡通，沒有表情 | bf16 | 2 |  |
-| 07-dinosaurs/07-dino-egg | 一隻從蛋殼裡探出頭的恐龍寶寶，頭上頂著一片蛋殼，好奇地眨眼 | | 2 |  |
-| 07-dinosaurs/08-spinosaurus | 一隻棘龍，正側面，像博物館恐龍圖鑑的最新復原圖，比例真實：背上有一面高大的長方形帆、帆裡有一根根直立的棘，頭又長又窄像鱷魚、吻端微微膨大、嘴巴閉著，S 形的長脖子，身體前傾、後腿短，前腳比較長、有三根爪，長尾巴上下加高變成扁扁的槳狀；不畫水，不是卡通，沒有表情 | bf16 | 3 |  |
-| 07-dinosaurs/09-parasaurolophus | 副櫛龍（Parasaurolophus），側面朝左，四腳著地慢慢走：頭後面有一支往後彎的長頭冠，形狀像一根彎彎的香蕉，根部接在眼睛上方的頭頂，往後斜斜地伸出去，跟脖子平行，長度跟脖子差不多，寬度跟眼睛到嘴巴的距離差不多，末端圓圓的；扁平的鴨嘴；身體粗壯，背部最高的地方在屁股上方，粗尾巴往後平伸；不是卡通，沒有表情 | bf16 | 3 | [2] 把副櫛龍的三條前腳去掉中間那一條，只留下兩條前腳 |
-| 07-dinosaurs/10-plesiosaur | 一隻蛇頸龍在水中游，側面，像博物館恐龍圖鑑裡的寫實插畫：身體像一隻沒有殼的大海龜，有一條非常長的脖子和小小的頭，四隻腳都是扁扁的大鰭、往前後張開，短尾巴；不畫水，不是卡通，沒有表情 | bf16 | 3 | 把背上的龜殼去掉，換成光滑的橢圓形身體，四隻腳改成像船槳一樣的大鰭 → 把四片鰭的輪廓線和身體連起來，每片鰭都是完整封閉的形狀 |
-| 08-plants/01-flower | 一朵有五片圓圓大花瓣的花，中間有圓圓的花心，有長長的莖和兩片葉子 | | 3 |  |
-| 08-plants/02-sunflower | 一朵抬著頭的向日葵，花心大大的，有莖和兩片大葉子 | | 3 |  |
-| 08-plants/03-tulip | 一朵鬱金香，莖的兩旁各有一片長長的葉子，每片葉子都是完整封閉的形狀，和莖分開不相連 | | 3 |  |
-| 08-plants/04-rose | 一朵盛開的玫瑰，有莖和幾片葉子 | | 3 |  |
-| 08-plants/05-tree | 一棵樹冠像雲朵的圓圓大樹，樹枝上有一個小鳥巢 | | 1 |  |
-| 08-plants/06-mushroom | 一朵香菇，傘蓋上有幾個大大的空心圓點 | | 3 |  |
-| 08-plants/07-potted-plant | 一盆葉子往上伸展的盆栽 | | 1 |  |
-| 08-plants/08-palm-tree | 一棵樹幹彎彎、掛著椰子的椰子樹 | | 1 |  |
-| 08-plants/09-pine-tree | 一棵頂端有一顆星星的松樹 | | 1 |  |
-| 08-plants/10-cactus | 一棵種在花盆裡的仙人掌，頂端開著一朵小花，兩邊各有一條往上彎的分枝 | | 2 | 把頂端的小花、仙人掌上的小刺和小點都去掉 |
-| 09-fruit/01-apple | 一顆有一片葉子的蘋果 | | 1 |  |
-| 09-fruit/02-strawberry | 一顆有葉子的草莓，表面有幾顆種子 | | 2 |  |
-| 09-fruit/03-watermelon | 一片三角形的西瓜，有幾顆籽，旁邊還有半顆圓圓的西瓜 | | 3 |  |
-| 09-fruit/04-grapes | 一串有一片葉子的葡萄 | | 3 |  |
-| 09-fruit/05-pineapple | 一顆頂著葉子的鳳梨，表面有菱形格紋 | | 3 |  |
-| 09-fruit/06-cherry | 一對連在一起的櫻桃，梗上有一片葉子 | | 2 |  |
-| 09-fruit/07-pear | 一顆有一片葉子的梨子 | | 2 |  |
-| 09-fruit/08-orange | 一顆有一片葉子的橘子，旁邊有一瓣剝開的橘子 | | 3 |  |
-| 09-fruit/09-banana | 一根香蕉，皮剝開一半，露出裡面的果肉 | | 1 |  |
-| 09-fruit/10-lemon | 一顆檸檬，旁邊有切開的半顆檸檬，切面有幾瓣大大的果肉 | | 2 |  |
-| 10-vegetables/01-carrot | 一根胡蘿蔔（長長尖尖的，上面有一叢葉子） | | 2 |  |
-| 10-vegetables/02-corn | 一根玉米，葉子往下剝開，露出上面的玉米棒；玉米棒是一個長長的橢圓形，表面平滑，只用三條直線把它分成四長條，不畫玉米粒；下面三片大葉子，葉子上沒有紋路 | bf16 | 2 |  |
-| 10-vegetables/03-pumpkin | 一顆有一節彎彎的梗和一片葉子的南瓜 | | 3 |  |
-| 10-vegetables/04-eggplant | 一根彎彎的長茄子，頂端有一個星形的蒂頭 | | 3 |  |
-| 10-vegetables/05-tomato | 一顆圓圓的番茄，頂端有星形的蒂頭和一小段梗 | | 2 |  |
-| 10-vegetables/06-broccoli | 一棵花椰菜：上面是三團大大的圓形花球，下面是一根粗粗的莖，花球和莖裡面都留白 | | 2 |  |
-| 10-vegetables/07-bell-pepper | 一顆胖胖的甜椒，頂端有一小段粗梗 | | 3 |  |
-| 10-vegetables/08-pea-pod | 一條打開的豌豆莢，裡面有一排五顆圓圓的豌豆 | | 3 |  |
-| 10-vegetables/09-onion | 一顆洋蔥，圓圓的球形，頂端尖尖地收起來，底部有幾根短短的根，表面有幾條從上到下的彎彎弧線 | bf16 | 2 |  |
-| 10-vegetables/10-daikon | 一根又長又粗、像圓柱一樣的白蘿蔔，下端尖尖的，上面有一叢長長的葉子 | | 1 |  |
-| 10-vegetables/11-bamboo-shoot | 一根竹筍，外面包著一層一層尖尖的筍殼 | | 3 |  |
-| 11-food/01-ice-cream | 一支疊著兩球冰淇淋的甜筒，最上面有一顆櫻桃 | | 3 | 把紅色的櫻桃改成只有黑色輪廓線、裡面留白；櫻桃要保留 |
-| 11-food/02-cake | 一個插著蠟燭的生日蛋糕，上面有奶油花 | | 2 |  |
-| 11-food/03-cupcake | 一個奶油上放著櫻桃的杯子蛋糕 | | 2 | 把紅色的櫻桃改成只有黑色輪廓線、裡面留白；櫻桃要保留 |
-| 11-food/04-donut | 一個撒著糖粒、淋了糖霜的甜甜圈 | | 3 |  |
-| 11-food/05-pizza | 一片有幾片圓圓香腸的三角形披薩 | | 1 |  |
-| 11-food/06-hamburger | 一個夾著生菜、起司和肉片的漢堡 | | 3 |  |
-| 11-food/07-lollipop | 一支螺旋棒棒糖，棒子上綁著蝴蝶結 | | 3 |  |
-| 11-food/08-fries | 一盒裝得滿滿的薯條 | | 2 |  |
-| 11-food/09-sandwich | 一個夾著蛋和生菜的三角形三明治 | | 2 | 把綠色的生菜和黃色的蛋改成只有黑色輪廓線、裡面留白；生菜和蛋要保留 |
-| 11-food/10-pudding | 一個上面放著一顆櫻桃、淋著焦糖的布丁，放在盤子上 | | 1 | 把棕色的焦糖和紅色的櫻桃改成只有黑色輪廓線、裡面留白；焦糖和櫻桃要保留 |
-| 11-food/11-popsicle | 一支被咬了一口的冰棒 | | 2 |  |
-| 12-buildings/01-house | 一棟房子，正面，三角形的屋頂、一根煙囪、一扇門和兩扇方形窗戶，房子沒有臉 | bf16 | 1 |  |
-| 12-buildings/02-castle | 一座有尖塔和旗子的城堡 | | 2 |  |
-| 12-buildings/03-school | 一間屋頂上有一個鐘的學校 | | 2 |  |
-| 12-buildings/04-lighthouse | 一座正在發光的燈塔 | | 3 |  |
-| 12-buildings/05-barn | 一間農場的穀倉，正面，屋頂是兩段斜度的大屋頂，中間一扇大大的門，門上有交叉的X形木條，屋頂下面一扇小窗戶 | bf16 | 1 |  |
-| 12-buildings/06-igloo | 一間冰屋，半圓形的圓頂用一塊一塊的冰磚砌成，前面有一個半圓形拱門的入口 | bf16 | 3 |  |
-| 12-buildings/07-tent | 一頂入口打開的帳篷 | | 3 |  |
-| 12-buildings/08-windmill | 一座有四片大扇葉的風車 | | 3 |  |
-| 12-buildings/09-treehouse | 一間有梯子的樹屋 | | 1 | 把樹冠斷開的輪廓線連成一條完整封閉的黑色線條，樹冠裡面的短線去掉 |
-| 12-buildings/10-shop | 一間小商店，正面，門口上方有條紋的遮雨棚，一扇大大的櫥窗和一扇門，屋頂上一塊空白的招牌 | bf16 | 2 |  |
-| 12-buildings/11-skyscraper | 一棟摩天大樓 | | 3 |  |
-| 13-sky/01-sun | 一個有一圈三角形光芒的太陽 | | 3 |  |
-| 13-sky/02-rainbow | 一道彩虹，兩端各有一朵雲 | | 2 |  |
-| 13-sky/03-umbrella | 一把打開的雨傘，傘面分成幾大片 | | 3 |  |
-| 13-sky/04-snowman | 一個戴著帽子和圍巾的雪人，有樹枝手臂、煤炭做的兩顆眼睛和紅蘿蔔鼻子，沒有嘴巴 | | 2 | 把橘色的紅蘿蔔鼻子改成只有黑色輪廓線、裡面留白；鼻子要保留 |
-| 13-sky/05-planet | 一顆有光環的土星，旁邊有兩顆小星星 | | 2 |  |
-| 13-sky/06-lightning | 一朵大大的雲，雲的下面有一道和雲分開、不相連的閃電 | | 2 |  |
-| 13-sky/07-moon | 一個彎彎的月亮，旁邊有兩顆星星 | | 1 |  |
-| 13-sky/08-cloud | 一朵掉下幾滴大大雨滴的雲 | | 1 |  |
-| 13-sky/09-kite | 一個在風中飛的菱形風箏，上面有十字形的骨架，下面有一條長尾巴和幾個蝴蝶結 | | 3 |  |
-| 13-sky/10-earth | 一顆有幾塊大陸的地球 | | 1 |  |
-| 14-fantasy/01-unicorn | 一匹昂首站立的獨角獸，額頭上有一支螺旋長角，鬃毛和尾巴隨風飄動 | | 1 |  |
-| 14-fantasy/02-dragon | 一隻張開翅膀的西方噴火龍，站著抬頭，尾巴捲起來，嘴裡噴出一小團火焰 | | 2 |  |
-| 14-fantasy/03-phoenix | 一隻展開翅膀飛翔的鳳凰，頭上有羽冠，長長的尾羽像彩帶一樣飄動 | | 2 |  |
-| 14-fantasy/04-pegasus | 一匹展開一對大翅膀、前腳抬起的飛馬 | | 1 | 把額頭上的角去掉 |
-| 14-fantasy/05-griffin | 一隻鷹頭獅身的奇幻動物：老鷹的頭和彎彎的尖嘴，背上有一對老鷹的大翅膀，身體、四隻腳和尾巴是獅子的，威風地站著 | | 3 | 把獅子的頭換成老鷹的頭，有彎彎的尖嘴和羽毛 |
-| 14-fantasy/06-qilin | 一隻麒麟，頭上有一支角，身上有大塊的鱗片，尾巴像火焰一樣捲起 | | 2 |  |
-| 14-fantasy/07-nine-tailed-fox | 一隻坐著的九尾狐，身後的九條大尾巴像扇子一樣展開，每條尾巴的輪廓都很光滑 | | 3 | 把灰色的腳改成只有黑色輪廓線、裡面留白；四隻腳要保留 |
-| 14-fantasy/08-baize | 白澤：中國神話裡的白色神獸，身體像一頭獅子，站著，頭上一對彎彎的角，下巴一撮長鬍鬚；鬃毛和尾巴是幾團大大的火焰形狀，不畫一根一根的毛 | bf16 | 2 | 把鬃毛裡細細碎碎的毛線條去掉，鬃毛只留幾條大的波浪輪廓 |
-| 14-fantasy/09-chinese-dragon | 一條中國龍在空中飛，長長的身體像蛇一樣彎成 S 形，頭上一對鹿角，兩根長長的鬍鬚，背上一排大大的鰭，鬃毛和尾巴末端是幾片大大的火焰形狀；身上不畫鱗片，肚子上只有幾條粗粗的橫線，四隻腳很簡單，每隻只有三根粗粗的爪子 | bf16 | 2 | 把龍身體斷開的輪廓線連起來，變成一條光滑、連續、完全封閉的黑色線條 → 把龍頭上細碎的毛和鬃毛去掉，頭上只留鹿角和幾片大大的鬃毛 → [2] 把龍身體上斷開的地方補上黑線，讓身體的輪廓完整封閉 |
-| 14-fantasy/10-cerberus | 地獄三頭犬（Cerberus）趴在地上休息：只有一隻大狗，一個身體，兩條前腿往前伸直平放在地上，後腿收在身體旁邊，一條蓬鬆的尾巴繞在身邊；牠的寬肩膀上並排長著三顆一樣大的狗頭，三顆頭緊緊挨在一起，中間那顆朝向前方，左右兩顆轉向兩側，三條短脖子被一條粗大的項圈圍在一起；嘴巴閉著，耳朵豎起；是一隻狗長了三顆頭，不是三隻狗；神氣但不可怕 | bf16 | 3 | 把最右邊那顆狗頭的脖子改短一點，脖子的下端直接連進身體的背部，像是從同一個身體長出來的，脖子下面沒有自己的胸口 |
-| 15-zodiac/01-zodiac-rat | 一隻站著的小老鼠，正側面，兩隻前腳捧著一枚銅錢，大大的圓耳朵，長長的尾巴，比例自然，身後什麼都沒有 | bf16 | 3 |  |
-| 15-zodiac/02-zodiac-ox | 一頭健壯的牛，正側面，低著頭往前走，背上披著一塊有花紋的布；牛的四隻腳末端是簡單的圓頭，蹄子是白色的、只有輪廓，尾巴末端是一撮白色的毛 | bf16 | 3 |  |
-| 15-zodiac/03-zodiac-tiger | 一隻威風的老虎往前邁步，額頭有三條橫紋，身上只有幾條大大的條紋 | bf16 | 2 |  |
-| 15-zodiac/04-zodiac-rabbit | 一隻坐著的小兔子，正側面，長耳朵豎起來，兩隻前腳抱著一個圓月餅，身後什麼都沒有，只有這隻兔子 | bf16 | 1 |  |
-| 15-zodiac/05-zodiac-dragon | 一條胖胖的中國龍，身體是一條光滑的長條、沒有鱗片，有長長的鬍鬚和鹿角，追著一顆火珠 | bf16 | 3 |  |
-| 15-zodiac/06-zodiac-snake | 一條小蛇，身體盤成一圈一圈的，像蚊香，頭在最上面抬起來；身上有幾條粗粗的橫紋；畫面裡只有這條蛇，蛇的旁邊和後面什麼都沒有 | bf16 | 2 | 把蛇後面的大「福」字去掉，只留下這條蛇 → 把所有灰色的細線改成粗黑色線條，輪廓完整封閉 |
-| 15-zodiac/07-zodiac-horse | 一匹奔跑的駿馬，鬃毛飛揚 | bf16 | 3 |  |
-| 15-zodiac/08-zodiac-goat | 一隻有彎彎長角和小鬍子的山羊，站著回頭看 | bf16 | 2 |  |
-| 15-zodiac/09-zodiac-monkey | 一隻坐著的小猴子，正面，雙手捧著一顆大桃子，長尾巴捲起來，身後什麼都沒有，只有這隻猴子 | bf16 | 1 |  |
-| 15-zodiac/10-zodiac-rooster | 一隻抬頭啼叫的公雞，有大大的雞冠和漂亮的長尾羽 | bf16 | 3 |  |
-| 15-zodiac/11-zodiac-dog | 一隻站著的小狗，正側面，四隻腳站好，脖子上戴著一個鈴鐺項圈，耳朵垂下來，尾巴翹起來；身體的輪廓是一條光滑、連續、封閉的粗線，沒有毛的筆觸 | bf16 | 3 | 把小狗斷開的輪廓線連起來，變成一條光滑、連續、完全封閉的黑色線條 → 把小狗胸前那幾條短短的虛線改成一條連續的實線，跟身體的輪廓連起來 |
-| 15-zodiac/12-zodiac-pig | 一隻圓滾滾、抱著一個福袋的小豬 | bf16 | 2 |  |
-| 16-constellations/01-aries | 牡羊座：一隻公綿羊，正側面，四隻腳穩穩站著，頭朝前方，頭兩側各有一支粗厚、捲成圓形螺旋的大角貼在臉旁，全身是一團團蓬鬆的大捲毛，短腿、短尾巴，下巴沒有鬍子；畫面裡只有這隻綿羊，沒有外框 | bf16 | 1 |  |
-| 16-constellations/02-taurus | 金牛座：一頭有一對彎角的公牛，低頭往前衝 | bf16 | 1 |  |
-| 16-constellations/03-gemini | 雙子座：兩個長得一模一樣的幼童並肩站在一起，正面朝前、全身入畫，身高相同、髮型相同、穿著同款的短袖上衣和短褲，靠內側的兩隻手牽在一起，外側的手自然垂下，兩人左右對稱 | bf16 | 1 | 把兩個小孩周圍的大弧線去掉，只留下兩個小孩 |
-| 16-constellations/04-cancer | 巨蟹座：一隻圓圓胖胖的螃蟹，舉起兩隻大鉗子，兩邊各有三隻簡單的腳 | bf16 | 2 |  |
-| 16-constellations/05-leo | 獅子座：一隻威風地坐著的獅子，鬃毛是一圈封閉的大波浪輪廓 | bf16 | 3 |  |
-| 16-constellations/06-virgo | 一個長頭髮的小女孩正面站著，穿著長到腳踝的長裙，右手臂彎裡抱著一小束五根大大的麥穗，每根麥穗只有幾顆大大的麥粒，麥穗放在身體一側、不擋住臉；周圍是空白，沒有外框 | bf16 | 2 | 把小女孩周圍的大弧線去掉，只留下小女孩 → 把塗黑的麥穗改成空心輪廓：每根麥穗是幾顆大大的水滴形麥粒，裡面留白，只留黑色輪廓線 → 把每根麥穗裡面的細線都去掉，麥穗裡面留白，只留外輪廓線 |
-| 16-constellations/07-libra | 天秤座：一座天秤，中間一根粗柱子和底座，上面一根橫桿，兩邊各用一個三角形的粗線吊著一個大碗形盤子，所有線條都相連，沒有斷開 | bf16 | 3 |  |
-| 16-constellations/08-scorpio | 天蠍座：一隻尾巴高高翹起的蠍子 | bf16 | 3 |  |
-| 16-constellations/09-sagittarius | 一個小男孩弓箭手，正側面朝右站著，兩腳張開站穩，左手往前伸直握著一把很大的木弓，右手把弓弦拉到臉旁邊，弓上搭著一支箭朝右邊指去；弓身是一條粗粗的寬帶子，有完整封閉的輪廓，箭桿也是粗的；小男孩穿著短袖上衣和短褲；周圍是空白，沒有外框，沒有星星，沒有馬 | bf16 | 3 |  |
-| 16-constellations/10-capricorn | 摩羯座的山羊魚（Capricornus），側面朝右：前半身是山羊，有頭、兩支往後彎的長角、尖耳朵、下巴一撮山羊鬍，兩條前腿往前彎曲抬起；肚子以後整段變成一條粗粗的魚身，像美人魚的下半身，往後往上捲成一個大大的C字形，末端是分岔的大魚鰭；整隻只有兩條前腿，沒有後腿 | bf16 | 2 |  |
-| 16-constellations/11-aquarius | 水瓶座：一個幼童單膝跪地，雙手抱著扛在肩上的大陶罐，罐口朝下傾斜，一道寬寬的水流從罐口流出、一路往下彎曲，水流是有兩條輪廓線的寬帶子，在地上形成兩條平行的大波浪 | bf16 | 2 | 把小孩和陶罐周圍的大弧線去掉 → 把水流左邊斷斷續續的虛線改成連續的實線，水流是一條輪廓完整封閉的寬帶子 |
-| 16-constellations/12-pisces | 雙魚座：兩條魚，一條在上面往左游、一條在下面往右游，每條魚的輪廓、魚鰭和尾巴都完整封閉，兩條魚之間沒有線 | bf16 | 1 |  |
+| 01-vehicles/01-car | A small round family car in side view with two big round wheels, two side windows, a door and a headlamp. | red, on pale blue | car | 1 |
+| 01-vehicles/02-bus | A city bus in side view: a long box with rounded corners, four big square windows in a row, one door at the front and two big round wheels. | yellow, on pale blue | bus | 1 |
+| 01-vehicles/03-train | A steam locomotive in side view: a round boiler, a tall chimney, a driver's cab with one window, and three big round wheels in a row. | green and red, on pale yellow | train, locomotive, steam engine | 1 |
+| 01-vehicles/04-airplane | A passenger aeroplane flying in side view, nose to the left, slightly climbing: a rounded body, five round windows, one swept wing with an engine under it, and a tall tail fin. | white and blue with an orange tail, on pale yellow | plane, airplane, aeroplane, jet, airliner, aircraft | 1 |
+| 01-vehicles/05-helicopter | A helicopter in side view: a round cabin with a big window, a long thin tail boom with a small tail rotor, two landing skids and one long main rotor on top. | orange and white, on pale blue | helicopter | 1 |
+| 01-vehicles/06-rocket | A rocket flying straight up: a pointed nose cone, one round window, three fins, and one big flame under it. | white and red, on pale blue | rocket, spaceship | 1 |
+| 01-vehicles/07-sailboat | A small sailing boat in side view with thin even outlines, drawn with very few flat shapes: a plain red hull, one tall brown mast standing in the middle, a big triangular sail on the left of the mast and a smaller triangular sail on the right of it, both touching the mast, and a strip of blue waves under the boat. | red hull, cream sails and blue water, on pale yellow | sail, boat, ship | 2 |
+| 01-vehicles/08-fire-truck | A fire engine in side view: a cab with one window, a boxy body with two locker doors, a short ladder on the roof, a round blue lamp and two big round wheels. | red, on pale blue | fire | 1 |
+| 01-vehicles/09-excavator | A chunky excavator in side view made of only a few big parts: a square cab with one big window, one thick bent arm, one big bucket with three teeth, and a plain oval crawler track with two big round wheels inside. | yellow, on pale blue | excavator, digger, backhoe | 1 |
+| 01-vehicles/10-hot-air-balloon | A hot-air balloon, drawn with very few flat shapes: a big round balloon with five wide vertical stripes, two ropes and one plain smooth square brown basket under it. | red, yellow and cream stripes, on pale blue | balloon | 5 |
+| 01-vehicles/11-tractor | A farm tractor in side view: one huge rear wheel, one small front wheel, a square bonnet, an upright exhaust pipe, a seat and a cab roof on posts. | green with yellow wheels, on pale blue | tractor | 1 |
+| 01-vehicles/12-submarine | A small submarine in side view: a fat rounded hull, three round portholes, a tower with a periscope, a tail fin and a propeller, with four bubbles behind it. | yellow, on pale blue | submarine | 1 |
+| 02-farm/01-cow | A dairy cow standing in side view: a big body, four straight legs with hooves, a few large patches, two short horns, an udder and a thin tail with a tuft. | white with brown patches and a pink udder, on pale green | cow, cattle, bull | 1 |
+| 02-farm/02-pig | A pig trotting in side view: a round barrel body, four short legs, a flat snout, two floppy ears and a curly tail. | pink, on pale green | pig, piglet, hog | 1 |
+| 02-farm/03-sheep | A sheep standing in side view: a thick woolly body with a scalloped outline, a smooth narrow face, two ears and four thin legs. | cream wool and a dark brown face, on pale green | sheep, lamb, ram, ewe | 1 |
+| 02-farm/04-hen | A hen standing in side view: a plump body, one folded wing of a few big feathers, an upright tail, a red comb and wattle, two legs. | russet brown, on pale green | hen, chicken, rooster | 1 |
+| 02-farm/05-chick | A chick standing in the bottom half of its broken eggshell, two small wings half open, looking to the side. | yellow chick and white shell, on pale blue | chick, bird, duckling | 1 |
+| 02-farm/06-duck | A mallard duck walking in side view: a flat broad bill, a curved neck with a white ring, one folded wing, a short upturned tail and two webbed feet. | green head and grey-brown body, orange bill, on pale yellow | duck, mallard, goose | 1 |
+| 02-farm/07-rabbit | A rabbit sitting on all fours in side view: a smooth egg-shaped body, two long ears laid back, a round tail and a big hind foot. | light brown with a white tail, on pale green | rabbit, hare, bunny | 1 |
+| 02-farm/08-dog | A happy dog sitting and facing the viewer, flat like a paper cut-out: a plain light brown face with two round dark eyes, a cream muzzle with a black nose and a wide smile, two floppy dark brown ears, a red collar, two straight front legs and a tail showing at its side. | light brown, dark brown and cream, on pale blue | dog, shiba, puppy | 1 |
+| 02-farm/09-cat | A cat sitting and facing the viewer, drawn with very few flat shapes: a plain round grey face with two pointed ears, two big round eyes, a small pink nose, a small smile and three short whiskers on each cheek, a plain cream chest, two straight front legs and a long tail curled at its side. | grey-brown with a cream chest, on pale yellow | cat, kitten | 4 |
+| 02-farm/10-goat | A light brown goat standing in side view, flat like a paper cut-out: a short beard, two horns curving back, an upright short tail and four slim dark brown legs, dark brown all the way from the body to the hooves. | light brown body, dark brown legs, grey horns, on pale green | goat, ibex | 1 |
+| 02-farm/11-mouse | A field mouse sitting up in side view, holding a wedge of cheese with holes in its two front paws, two big round ears and one long thin tail. | grey mouse and yellow cheese, on pale green | mouse, rat, rodent | 1 |
+| 02-farm/12-donkey | A donkey standing still in side view on four legs: a big head with a pale muzzle, two very long upright ears, a short stiff mane and a thin tail with a tuft at the end. No horn. | grey-brown, on pale green | donkey, mule | 1 |
+| 03-wild/01-lion | A male lion standing in side view, head turned to the viewer: a big full mane, a strong body, four legs and a long tail with a tuft. | golden body and dark orange mane, on pale blue | lion | 1 |
+| 03-wild/02-elephant | An African elephant walking in side view: one huge ear, a long trunk curling up at the tip, one tusk, four thick legs and a thin tail. | blue-grey with a pink inner ear, on pale yellow | elephant | 1 |
+| 03-wild/03-giraffe | A giraffe standing in side view, drawn with very few flat shapes: a long thick neck, two short horns, a plain yellow head with one round eye, six huge plain round brown spots like dinner plates, far apart from each other, on its neck and body, four thick plain cream legs without spots and a short tail. | yellow with brown spots and cream legs, on pale blue | giraffe | 8 |
+| 03-wild/04-zebra | A zebra standing in side view: only a few very broad dark stripes on its neck and body, a plain white belly and plain white legs, an upright dark mane, a dark muzzle, hooves and a tail with a tuft. | white and dark grey stripes, on pale yellow | zebra | 1 |
+| 03-wild/05-monkey | A monkey sitting on a thick branch in side view: slim arms, a pale face, round ears and one long tail hanging down in a curve. | brown with a peach face, on pale blue | monkey, macaque, ape | 1 |
+| 03-wild/06-tiger | A tiger cub standing in side view with its face turned to the viewer, flat like a paper cut-out: a big round plain orange face with two round black eyes, a cream muzzle and three short stripes on its forehead, five very broad dark stripes on its back, four plain orange legs and a thick tail with three dark rings. | orange and cream with dark stripes, on pale blue | tiger | 4 |
+| 03-wild/07-bear | A brown bear walking on all fours in side view: a humped shoulder, a big head with small round ears, thick legs with claws. | brown, on pale blue | bear | 1 |
+| 03-wild/08-hippo | A hippopotamus standing in side view: a huge barrel body, a massive broad square muzzle with nostrils on top, tiny ears, small eyes, four very short thick legs and a tiny tail. Mouth closed. | grey-purple with a pink muzzle, on pale blue | hippo | 1 |
+| 03-wild/09-panda | A giant panda sitting and facing the viewer, holding one thick bamboo stem in its paw, flat like a paper cut-out: a white face with two medium grey eye patches, a round black eye in each, two round grey ears, medium grey arms and legs and a plain white belly. | white and medium grey with green bamboo, on mid blue | panda | 1 |
+| 03-wild/10-koala | A koala hugging an upright tree trunk with both arms, seen from the side, flat like a paper cut-out: big round fluffy ears, a large black oval nose and two small round black eyes. | grey koala, brown trunk, on pale yellow | koala | 1 |
+| 03-wild/11-kangaroo | A kangaroo standing upright in side view, flat like a paper cut-out: large hind legs, two small front paws held in front of its chest, a cream belly, a thick long tail resting on the ground and two long ears. | reddish brown with a cream belly, on pale yellow | kangaroo, wallaby | 1 |
+| 03-wild/12-rhino | A rhinoceros standing in side view: one big horn and a small one on its nose, heavy folded skin plates, small ears and four thick legs. | blue-grey, on pale yellow | rhino | 1 |
+| 04-sea/01-fish | A sea bream swimming in side view, drawn with very few flat shapes: a smooth plain oval body crossed by three wide curved bands, a clear gill line, a big round eye, a big tail fin, a long back fin and one side fin. | pink body with orange bands and fins, on pale blue | fish | 5 |
+| 04-sea/02-whale | A humpback whale swimming in side view: a huge body, a pale throat with a few long grooves, one long flipper, one round eye and a wide tail fluke. | dark blue with a cream throat, on pale yellow | whale | 1 |
+| 04-sea/03-dolphin | A bottlenose dolphin leaping in side view, its body in an arc: a short beak, a curved back fin, one side flipper and a tail fluke. | blue-grey with a white belly, on pale yellow | dolphin | 1 |
+| 04-sea/04-octopus | An octopus facing the viewer like a soft rubber bath toy, drawn with very few flat shapes, wide empty space around it: one big smooth dome head, two large round white eyes with black pupils, and eight short thick smooth arms with round tips spread out below. | coral red, on pale blue | octopus | 2 |
+| 04-sea/05-crab | A crab seen from the front: a wide smooth shell, two big round eyes on short stalks, a small smiling mouth line, two big claws raised, and four thick legs on each side. | red with a cream belly, on pale blue | crab | 1 |
+| 04-sea/06-sea-turtle | A sea turtle swimming in side view from slightly above: an oval shell divided into a few big plates, two long front flippers, two short back flippers and a small head. | green shell and yellow-green skin, on pale blue | turtle, tortoise | 1 |
+| 04-sea/07-seahorse | A seahorse in side view: a long snout, one round eye, a small crown on its head, a smooth plain body with only four wide bands across the belly, one small fan-shaped fin on its back and a tail curled into a spiral. | yellow with an orange fin and crown, on pale blue | seahorse, sea horse | 1 |
+| 04-sea/08-shark | A great white shark swimming in side view, flat like a paper cut-out: a long smooth body, a pointed snout, a round eye, a closed smiling mouth, five gill slits, one tall back fin, one side fin and a crescent tail. | grey-blue back and white belly, on pale yellow | shark | 5 |
+| 04-sea/09-lobster | A lobster seen from above: two big claws in front, two long feelers, four thin legs on each side, a tail of five bands and a fan at its end. | red, on pale blue | lobster, crayfish, crawfish | 1 |
+| 04-sea/10-clownfish | A clownfish swimming in side view: three wide white bands across an oval body, rounded fins and a rounded tail. | orange with white bands, on pale blue | clownfish, clown fish, fish | 1 |
+| 04-sea/11-jellyfish | A jellyfish in side view: a wide half-dome bell with a scalloped rim, three broad ruffled arms and four long thin tentacles hanging down. | lilac bell and pink arms, on pale blue | jellyfish, jelly | 1 |
+| 04-sea/12-seal | A seal lying in side view on one smooth plain rock, its head raised: a round head, two large round dark eyes, a few whiskers, one front flipper and a tail flipper. The rock is one simple shape with no cracks. | silver-grey seal with a cream belly, brown rock, on pale yellow | seal, sea lion | 1 |
+| 04-sea/13-scallop | An open scallop shell seen from the front, two fan-shaped halves with broad ribs, and one round pearl inside. | pink shell and white pearl, on pale blue | shell, scallop, clam, oyster, pearl | 1 |
+| 05-birds/01-bird | A robin perched on a plain branch with two leaves, in side view, its beak closed: one clear round black eye, an orange face and breast in one smooth shape, a brown back, one folded wing of three big feathers and a short tail. | brown back, orange face and breast, cream belly, on pale blue | bird, robin, finch, sparrow | 1 |
+| 05-birds/02-penguin | An emperor penguin standing in three-quarter view: one clear round white eye with a black pupil, an upright body, two plain flippers at its sides, a slim curved beak, a neck patch, two feet and a small plain tail. | dark blue head and back, white belly, yellow neck patch, on pale yellow | penguin | 1 |
+| 05-birds/03-owl | An owl perched on a short branch facing the viewer: a round face disc, two big round eyes, ear tufts, folded wings and a chest with a few big feather scallops. | brown and cream, on pale blue | owl | 1 |
+| 05-birds/04-peacock | A peacock facing the viewer with its tail opened into a fan, flat like a paper cut-out: a smooth blue body with a small round blue head, two round eyes, a short beak and a crest of three dots, and behind it exactly nine very big smooth egg-shaped tail feathers, every feather plain green with its own black outline and one big plain yellow circle in it. | blue body, green feathers with yellow circles, on pale yellow | peacock, peafowl | 3 |
+| 05-birds/05-flamingo | A flamingo standing on one leg in side view: a long S-shaped neck, a bent-down beak, an oval body with one folded wing. | pink with a dark beak tip, on pale blue | flamingo | 1 |
+| 05-birds/06-toucan | A toucan perched on a branch in side view, drawn with very few flat shapes: an enormous curved beak in one plain solid yellow, a clear round eye, a white throat, one folded wing and a tail. | dark blue-grey body, white throat and plain yellow beak, on pale green | toucan | 2 |
+| 05-birds/07-ostrich | An ostrich standing in side view: one clear round white eye with a black pupil, a small flat beak, a long bare neck with a white ring at its base, one big plump oval body of smooth plain feathers, a white tail tuft and two long plain legs. | dark grey body, pink neck and legs, white tail, on pale yellow | ostrich, emu | 1 |
+| 05-birds/08-woodpecker | A woodpecker perched on a short horizontal branch in side view in the middle of the picture with wide empty space on every side, drawn with very few flat shapes: a long straight pointed beak, a red crest, a round eye, one smooth folded wing with two white bands and a stiff tail. | black and white with a red crest, brown branch, on pale blue | woodpecker | 4 |
+| 05-birds/09-parrot | A macaw perched on a short branch in side view: a big hooked beak, a white face patch, one folded wing in three bands of colour and a very long tail. | red with yellow and blue wing bands, on pale green | parrot, macaw | 1 |
+| 05-birds/10-swan | A swan swimming in side view, drawn with very few flat shapes: a white head with one clear round black eye standing alone in the white, a plain orange beak, a long S-shaped neck, raised wing feathers over its back, on two simple waves. | white with an orange beak, on pale blue | swan, goose | 11 |
+| 05-birds/11-pelican | A pelican standing in side view: a huge long beak with a big hanging throat pouch, a curved neck, a heavy body with one folded wing and two short legs with webbed feet. | white with a yellow-orange beak and pouch, on pale blue | pelican | 1 |
+| 06-bugs/01-butterfly | A butterfly seen from above with its four wings spread, left and right the same: each wing has one wide plain border and only three big simple patches inside, a slim body and two antennae. | orange and yellow wings with a brown border, on pale green | butterfly, moth | 1 |
+| 06-bugs/02-bee | A honeybee flying in side view: a fuzzy round chest, a striped oval abdomen, two pairs of wings raised, six legs and two bent feelers. | yellow and brown stripes, white wings, on pale blue | bee, wasp | 1 |
+| 06-bugs/03-snail | A snail crawling in side view: a big round shell with one plain thick spiral line and no other marks, a long smooth soft body and two pairs of feelers with eyes on the tall ones. | brown shell, yellow-green body, on pale blue | snail | 1 |
+| 06-bugs/04-caterpillar | A caterpillar crawling on one big leaf in side view: a round head with one round eye and two short feelers, a plump body of five big round segments, one large round spot on each segment, four thick stubby feet. | green with orange spots, dark green leaf, on pale yellow | caterpillar, worm, larva | 1 |
+| 06-bugs/05-ant | A big ant standing in side view, flat like a paper cut-out: three separate round body parts, head, middle and big oval rear, six thick bent legs and two thick bent feelers. | reddish brown, on pale green | ant | 1 |
+| 06-bugs/06-dragonfly | A dragonfly seen from above, drawn with very few flat shapes: a long smooth body made of six beads, two pairs of big wide rounded wings straight out to the sides, every wing one plain pale blue shape, and a round head with two big round eyes. | red body and pale blue wings, on pale yellow | dragonfly, dragon fly, damselfly | 5 |
+| 06-bugs/07-grasshopper | A grasshopper in side view with nothing around it, drawn with very few flat shapes: a smooth long body, one very big folded hind leg with a thick thigh, one plain long wing, four short legs, a round head with a round eye and two short feelers. | green, on pale yellow | grasshopper, cricket, locust | 4 |
+| 06-bugs/08-spider | A spider seen straight from above with its legs spread out like the rays of the sun, drawn with very few flat shapes: one big round plain body, a small round head in front with two round white eyes, and five long bent legs on the left and five on the right, each leg apart from the next with a clear gap. | purple body with black legs, on pale blue | spider | 9 |
+| 06-bugs/09-beetle | A male Japanese rhinoceros beetle walking in side view: one long horn rising from its head and forking at the tip like a Y, one short horn on its back shield, a big smooth rounded wing case and thick short legs. | dark reddish brown, on pale green | beetle, bug | 1 |
+| 06-bugs/10-mantis | A praying mantis in side view: a small triangular head, a long upright chest, two raised folded front legs like sickles, four thin walking legs and long folded wings. | green, on pale yellow | mantis | 1 |
+| 06-bugs/11-ladybug | A ladybird seen from directly above with its head at the top: a round domed back split by one straight middle line, seven big round spots, a small dark head with two round white eyes and two short plain feelers, six short legs. | red with dark spots, on pale green | ladybug, ladybird, beetle | 1 |
+| 07-dinosaurs/01-t-rex | A Tyrannosaurus rex striding in side view: a huge head with an open jaw and a few big teeth, a level body, a thick tail straight behind, two tiny arms and two powerful legs. | green-brown with a cream belly, on pale blue | tyrannosaurus, t-rex, t. rex, trex, dinosaur | 1 |
+| 07-dinosaurs/02-triceratops | A triceratops standing in side view, flat like a paper cut-out: a huge head with two long horns above the eyes and a short one on the nose, a big smooth round frill with a plain even edge, four thick legs and a short tail. | orange with cream horns and a dark orange frill, on pale blue | triceratops | 2 |
+| 07-dinosaurs/03-stegosaurus | A Stegosaurus walking in side view: a row of big diamond plates along its arched back, a small low head, four legs and a tail with four spikes. | green with orange plates, on pale yellow | stegosaurus | 1 |
+| 07-dinosaurs/04-brachiosaurus | A Brachiosaurus standing in side view: a very long neck raised high, a small head, a huge body, front legs longer than the back legs, and a tail. | blue-grey with a cream belly, on pale yellow | brachiosaurus, sauropod, brontosaurus, diplodocus, long-neck, long neck, dinosaur | 1 |
+| 07-dinosaurs/05-pterodactyl | A pteranodon standing upright facing left with its two huge skin wings spread wide, drawn with very few flat shapes: a very large head with a long pointed beak, a big clear round eye, a long red crest pointing back from the head, a small body and two short legs. | sandy brown with a red crest, on pale blue | pterodactyl, pteranodon, pterosaur | 1 |
+| 07-dinosaurs/06-ankylosaurus | An ankylosaurus in side view, drawn with very few flat shapes: a body like a big flat tortoise, a small smooth round head like a tortoise's on a short neck, about eight round bumps on its plain back, four short thick legs, and a long straight tail ending in one very big round ball like a hammer. | green body, brown bumps, brown ball at the tail end, on pale yellow | ankylosaurus | 21 |
+| 07-dinosaurs/07-dino-egg | A baby dinosaur climbing out of a big cracked egg, its head, arms and chest out of the shell, a piece of shell on its head. | green dinosaur and cream spotted egg, on pale blue | dinosaur, egg | 1 |
+| 07-dinosaurs/08-spinosaurus | A Spinosaurus walking on two legs in side view: long narrow jaws like a crocodile, one tall sail like an open fan standing along its whole back with six straight ribs dividing it into panels, strong arms with claws and a long heavy tail. | teal with an orange sail, on pale yellow | spinosaurus, dinosaur | 1 |
+| 07-dinosaurs/09-parasaurolophus | A plant-eating dinosaur standing on four legs in side view like a horse, drawn with very few flat shapes: a long thick tail held straight out behind, a long smooth head like a horse's with no ears, and one long smooth red tube that starts at the forehead and curves back over the neck towards the tail, like a banana lying on its head. | purple with a cream belly and a red crest, on pale green | parasaurolophus, hadrosaur, dinosaur | 10 |
+| 07-dinosaurs/10-plesiosaur | A sea dinosaur like the Loch Ness monster in side view, drawn with very few flat shapes: a very long thin neck like a swan's held up high, a very small head with a round eye, a big smooth oval body, four long pointed flippers and a short pointed tail. | teal with a cream belly, on pale yellow | plesiosaur, plesiosaurus, elasmosaurus, sea dinosaur, loch ness, dinosaur | 24 |
+| 08-plants/01-flower | One daisy-like flower with eight big rounded petals around a round centre, a stem and two leaves. | pink petals, yellow centre, on pale blue | flower, daisy | 1 |
+| 08-plants/02-sunflower | A simple sunflower in the middle of the picture with wide empty space around it, drawn with very few flat shapes: a big round plain brown center, exactly ten very big wide petals around it with clear gaps of sky between them, a short stem and two big plain leaves. | yellow petals, brown center, green leaves, on pale blue | sunflower, flower | 6 |
+| 08-plants/03-tulip | A single tulip in side view: a cup of three big petals, a straight stem and two long leaves. | red with green leaves, on pale yellow | tulip, flower | 1 |
+| 08-plants/04-rose | A single rose in side view in the middle of the picture with wide empty space around it, flat like a paper cut-out: a round flower of about seven very big smooth petals, every petal with its own thick black outline, a short stem and two plain leaves. | red with green leaves, on pale blue | rose, flower | 7 |
+| 08-plants/05-tree | A big round tree, drawn with very few flat shapes: a crown of five smooth round cloud-like clumps, each clump one solid green, a thick trunk with two branches and three red apples. | green crown, brown trunk, red apples, on pale blue | tree | 1 |
+| 08-plants/06-mushroom | A toadstool with a wide domed cap, seven big round spots, a ring on its thick stem, and a small mushroom beside it. | red cap with white spots, cream stem, on pale green | mushroom, toadstool | 1 |
+| 08-plants/07-potted-plant | A pot plant with five big oval leaves on long stems, spread like a fan, none of them overlapping, each leaf with one middle line, in a plain round clay pot. | green leaves and orange-brown pot, on pale yellow | plant, monstera, leaf, leaves | 1 |
+| 08-plants/08-palm-tree | A coconut palm on a small mound of sand: a curved ringed trunk, seven long leaves and three coconuts. | green leaves, brown trunk, yellow sand, on pale blue | palm, coconut | 1 |
+| 08-plants/09-pine-tree | A Christmas fir without decorations: four wide layers one above the other, every layer one plain shape with a scalloped lower edge and its own thick black outline, on a short trunk. | layers alternating light green and dark green, brown trunk, on pale blue | tree, pine, fir | 1 |
+| 08-plants/10-cactus | A saguaro cactus in a round pot: a thick ribbed column, one arm bending up on each side, and a flower on top. | green cactus, pink flower, orange pot, on pale blue | cactus | 1 |
+| 09-fruit/01-apple | One apple with a short stem and one leaf. | red with a green leaf, on pale blue | apple | 1 |
+| 09-fruit/02-strawberry | One strawberry with a cap of five pointed leaves and nine big seeds. | red with yellow seeds, on pale blue | strawberry | 1 |
+| 09-fruit/03-watermelon | A round wedge of watermelon in front of half a watermelon, with a thick rind and a few big seeds. | red flesh and green rind, on pale yellow | watermelon, melon | 1 |
+| 09-fruit/04-grapes | A bunch of ten very big round grapes hanging from a short stem with one leaf, flat like a paper cut-out: every grape a plain circle outlined by its own complete thick black line, light purple and dark purple grapes next to each other. | light and dark purple with a green leaf, on pale yellow | grape | 2 |
+| 09-fruit/05-pineapple | One pineapple, flat like a paper cut-out: a plain oval body with a net of four thick black diagonal lines each way, every line running from edge to edge, and a crown of seven long pointed leaves. | golden yellow with a green crown, on pale blue | pineapple | 4 |
+| 09-fruit/06-cherry | Two cherries on two long stems joined at the top, with one leaf. | dark red with a green leaf, on pale blue | cherry, cherries | 1 |
+| 09-fruit/07-pear | One pear with a stem and one leaf. | yellow-green with a brown stem, on pale blue | pear | 1 |
+| 09-fruit/08-orange | One whole orange with a leaf, and in front of it an orange cut in half showing eight big segments. | orange with a green leaf, on pale blue | orange, citrus | 1 |
+| 09-fruit/09-banana | A bunch of three bananas joined at the stem. | yellow with brown tips, on pale blue | banana | 1 |
+| 09-fruit/10-lemon | One whole lemon with a leaf, and in front of it half a lemon showing eight big segments. | yellow with a green leaf, on pale blue | lemon, citrus | 1 |
+| 10-vegetables/01-carrot | One carrot: a long tapering root with three short lines across it and a tuft of five feathery leaves on top. | orange with green leaves, on pale blue | carrot | 1 |
+| 10-vegetables/02-corn | An ear of corn with two big green husk leaves open at its sides, drawn with very few flat shapes: the cob is made of about twenty very big round kernels, every kernel plain yellow with its own thick black outline all around. | yellow cob and green leaves, on pale blue | corn, maize | 3 |
+| 10-vegetables/03-pumpkin | One big pumpkin with seven wide ribs, every rib outlined by its own thick black line from top to bottom, a thick curved stem and one big leaf. | orange with a green stem and leaf, on pale blue | pumpkin, squash | 1 |
+| 10-vegetables/04-eggplant | One long curved aubergine with a star-shaped cap and a short stem. | purple with a green cap, on pale yellow | eggplant, aubergine | 1 |
+| 10-vegetables/05-tomato | One round tomato with a star-shaped cap of five leaves and a short stem. | red with a green cap, on pale blue | tomato | 1 |
+| 10-vegetables/06-broccoli | A piece of broccoli, flat like a paper cut-out: a crown of five big round smooth clumps, every clump one solid green with its own thick black outline, on a thick pale green stalk with two short branches. | mid green clumps, pale green stalk, on pale yellow | broccoli, tree | 3 |
+| 10-vegetables/07-bell-pepper | One bell pepper: three big lobes side by side, each outlined by its own thick black line from top to bottom, a matte skin without shine, and a thick short stem. | yellow-orange with a green stem, on pale blue | pepper, capsicum | 1 |
+| 10-vegetables/08-pea-pod | One open pea pod lying diagonally with five round peas in a row and a curly tendril. | green, on pale yellow | pea | 1 |
+| 10-vegetables/09-onion | One round onion with a pointed dry top, short roots at the bottom and four curved lines from top to bottom. | golden brown, on pale blue | onion, garlic | 1 |
+| 10-vegetables/10-daikon | One daikon radish: a long thick white root tapering to a point, with a tuft of long leaves on top. | white root and green leaves, on pale blue | daikon, radish, turnip, parsnip | 1 |
+| 10-vegetables/11-bamboo-shoot | One bamboo shoot standing upright: a fat cone wrapped in seven big smooth overlapping pointed sheaths like a closed pine cone, each sheath one plain colour outlined by a thick black line. | sheaths alternating light brown and yellow-green, on pale blue | bamboo, artichoke, shoot | 1 |
+| 11-food/01-ice-cream | An ice-cream cone in side view, like a toy: two big round scoops, one on top of the other, each scoop one plain colour, a cherry on top, and a big pointed waffle cone crossed by a few thick black diagonal lines that make big diamonds. | mint scoop on top, pink scoop below, tan cone, red cherry, on pale yellow | ice cream, ice-cream | 7 |
+| 11-food/02-cake | A round two-layer birthday cake on a plate: icing dripping down the side, five strawberries on top and three candles with flames. | cream icing and pink layers, on pale blue | cake | 1 |
+| 11-food/03-cupcake | One cupcake: a pleated paper cup, a tall swirl of icing in three turns and a cherry on top. | pink icing, brown cup, on pale blue | cupcake, muffin, ice cream | 1 |
+| 11-food/04-donut | One ring doughnut seen from slightly above, with thick wavy icing and only nine very big fat rounded sprinkles spread evenly on it. | pink icing, golden dough, blue, yellow and green sprinkles, on pale blue | donut, doughnut | 1 |
+| 11-food/05-pizza | One triangular slice of pizza with a thick crust, five round salami slices, three basil leaves and two strings of melted cheese. | yellow cheese and red salami, on pale blue | pizza | 1 |
+| 11-food/06-hamburger | One hamburger in side view: a domed bun, a wavy lettuce leaf, two tomato slices, a square of cheese hanging over a thick patty, and the bottom bun. | golden bun, on pale blue | burger, hamburger, sandwich | 1 |
+| 11-food/07-lollipop | One big round lollipop with a wide spiral, on a stick with a ribbon bow. | red and white spiral, blue bow, on pale yellow | lollipop, candy | 1 |
+| 11-food/08-fries | French fries: a paper cup with a rounded front holding nine thick long square potato sticks that stand upright, each stick with straight edges. | yellow sticks and plain red cup, on pale blue | fries, chips | 1 |
+| 11-food/09-sandwich | One triangular sandwich half lying flat, like a toy: a thick plain smooth triangle of bread on top with nothing drawn on it, a thick triangle of bread below, and between them four wide layers sticking out: one wavy lettuce leaf, one slice of ham, one slice of cheese and one row of tomato. | cream bread, green lettuce, pink ham, yellow cheese, red tomato, on pale blue | sandwich, cake, toast | 7 |
+| 11-food/10-pudding | A caramel custard pudding on a plate, a flat-topped cone shape with caramel sauce running down, a swirl of cream and a cherry on top. | yellow pudding and brown caramel, on pale blue | pudding, flan, custard, cake, dessert | 1 |
+| 11-food/11-popsicle | One ice lolly on a wooden stick with a bite taken out of its top corner, in three wide bands of colour. | red, orange and yellow bands, on pale blue | popsicle, ice cream, ice pop, lolly, ice-cream | 1 |
+| 12-buildings/01-house | A country cottage seen straight from the front: one big plain roof with a wavy lower edge, a chimney, a door with a round window, and two big square windows with shutters, each window with one simple cross bar. | red roof, cream walls, blue door and shutters, on pale blue | house, cottage, home | 1 |
+| 12-buildings/02-castle | A stone castle: a tall middle tower and two side towers with pointed roofs, a flag on each, battlements, a big arched gate and a few windows. | grey-cream walls and blue roofs, on pale yellow | castle | 1 |
+| 12-buildings/03-school | A two-storey schoolhouse seen straight from the front: a small tower with a plain round clock in the middle of the roof, a wide double door and six big square windows, each window one plain pane without bars. | cream walls, brown-red roof, light blue windows, on pale yellow | school, house, building, clock, church, town hall | 1 |
+| 12-buildings/04-lighthouse | A lighthouse alone with nothing under it and nothing around it, like a toy, drawn with very few flat shapes: a tall plain tower with two wide red bands and three wide white bands, a door at the bottom, and on top one simple round lamp room with one big window under a red pointed roof. | red and white, yellow lamp, on pale yellow | lighthouse | 7 |
+| 12-buildings/05-barn | A big barn seen straight from the front, drawn with very few flat shapes: a wide curved roof edge in white, a plain red wall, one round window at the top and a big double door with a white X on each half. | red with white trim, on pale yellow | barn, farm | 2 |
+| 12-buildings/06-igloo | An igloo seen from the front in the middle of the picture: a round dome of about twelve very big pale blue snow blocks and a round entrance tunnel with a dark blue opening. | pale blue blocks with black outlines, white entrance, on pale orange | igloo | 7 |
+| 12-buildings/07-tent | A camping tent seen from the front: a triangular ridge tent, its two door flaps tied open, three guy ropes with pegs. | orange and cream, on pale green | tent | 1 |
+| 12-buildings/08-windmill | A small Dutch windmill seen from the front: a plain tapering tower with one door and one round window, a rounded cap, and four big wide sails forming an X, each sail one plain solid rectangle. | brown tower, red cap, cream sails, on pale blue | windmill | 1 |
+| 12-buildings/09-treehouse | A small wooden house with a red roof, one door and one window sitting in a big tree, flat like a paper cut-out: four big round smooth clumps of leaves, every clump one solid green with its own thick black outline, a thick plain trunk and a wide ladder with four rungs. | green leaves, brown trunk, orange wood, red roof, on pale yellow | tree house, treehouse, house | 3 |
+| 12-buildings/10-shop | A small bakery shop seen from the front: a striped awning of six wide stripes, a big display window with three loaves of bread, a door and a blank sign on top. | green front, red and white awning, on pale yellow | shop, store, bakery, cafe, building | 1 |
+| 12-buildings/11-skyscraper | A tall city tower seen straight from the front, flat like a paper cut-out: three stacked plain blocks, each narrower than the one below, a short spire on top, one wide door at the bottom and only nine very big plain square windows in all. | grey-blue walls, yellow windows, red spire, on pale orange | skyscraper, building, tower | 1 |
+| 13-sky/01-sun | The sun, flat like a paper cut-out: one big plain circle, and around it twelve wide plain wavy flame-shaped rays, every ray one single colour. No face, no shading. | yellow circle, rays alternating orange and golden yellow, on pale blue | sun | 1 |
+| 13-sky/02-rainbow | A small rainbow in the middle of the picture with wide empty space on every side: a half circle of six wide bands, and a round white cloud at each end. | red, orange, yellow, green, blue and purple, white clouds, on bright sky blue | rainbow | 2 |
+| 13-sky/03-umbrella | An open umbrella tilted to one side: a canopy of five big panels, a pointed tip and a curved handle, with six big raindrops around it. | red and yellow panels, blue raindrops, on pale yellow | umbrella | 1 |
+| 13-sky/04-snowman | A snowman in the middle of the picture with wide empty space on every side, flat like a paper cut-out: two big round plain white snowballs with thick black outlines, a black hat, a carrot nose, two round black eyes, a smile, a red scarf, two buttons and two stick arms. | plain white with a red scarf and an orange nose, on pale pink | snowman | 2 |
+| 13-sky/05-planet | A big planet with one wide ring around it and two stars beside it, drawn with very few flat shapes: four wide smooth bands across the planet and a plain ring. | orange and cream planet, yellow ring and stars, on lavender | saturn, planet | 1 |
+| 13-sky/06-lightning | A big billowing storm cloud with one thick zigzag lightning bolt below it. | grey-blue cloud and yellow bolt, on pale orange | lightning, storm, thunder, cloud | 1 |
+| 13-sky/07-moon | A big crescent moon with a small cloud drifting across its lower tip and four five-pointed stars. | yellow moon, white cloud, on dark blue | moon | 1 |
+| 13-sky/08-cloud | A big puffy cloud, one plain shape without shading, with five very big plain raindrops falling from it, every drop one single colour without shine. | white cloud and blue raindrops, on pale orange | cloud, rain | 1 |
+| 13-sky/09-kite | A diamond-shaped kite in the middle of the picture with wide empty space on every side, drawn with very few flat shapes: a cross of two sticks divides it into exactly four panels, one red, one yellow, one blue and one green, and below it hangs a wavy tail with three bows. | red, yellow, blue and green, on pale orange | kite | 1 |
+| 13-sky/10-earth | A round toy globe without a stand: one big plain blue ball with four very big plain green patches on it, each patch smooth and round like a spot on a cow, and one puffy white cloud in front. The patches are simple blobs and not a real map. | blue ball, green patches, white cloud, on pale yellow | earth, globe, planet, world | 11 |
+| 14-fantasy/01-unicorn | A unicorn standing proudly in side view on four slender legs, drawn with very few flat shapes: a clear big round black eye in the middle of its bare face, a long spiral horn on its forehead, a flowing mane along its neck and a long flowing tail of a few big curls. | white with a lilac and blue mane and a gold horn, on pale yellow | unicorn | 5 |
+| 14-fantasy/02-dragon | A European dragon standing in side view, flat like a paper cut-out: one big bat wing with three panels raised above its back, a row of five big triangle plates along its back, a plain cream belly, two horns, a round eye, four thick legs and a long tail ending in an arrow tip. | green with an orange wing and orange plates and a cream belly, on pale yellow | dragon | 3 |
+| 14-fantasy/03-phoenix | A phoenix flying in side view, drawn with very few flat shapes: a large head with a clear round eye, a curved golden beak and a crest of three feathers, two raised wings of five big feathers each, and three very long smooth tail feathers with round golden ends. No legs visible. | red, orange and gold, on pale blue | phoenix, bird, firebird | 1 |
+| 14-fantasy/04-pegasus | A pegasus galloping in side view: a strong realistic horse with four legs, two large feathered wings raised from its shoulders, a flowing mane and tail. No horn. | white with blue-grey wings and mane, on pale yellow | pegasus, winged horse, horse with wings, horse | 1 |
+| 14-fantasy/05-griffin | A griffin standing in side view: an eagle's head with a hooked beak, two big feathered wings raised from its back, an eagle's front legs with talons, and a lion's hind legs and tufted tail. | golden brown with cream feathers, on pale blue | griffin, gryphon, griffon | 1 |
+| 14-fantasy/06-qilin | A Chinese qilin standing in side view, flat like a paper cut-out: a deer's smooth body with a few big round spots, a dragon-like head with one antler horn, hooves, a flame-shaped mane and a bushy flame-shaped tail. | teal with an orange mane, on pale yellow | qilin, kirin, dragon | 1 |
+| 14-fantasy/07-nine-tailed-fox | A fox sitting and facing the viewer with its two front legs together, drawn with very few flat shapes, and behind it a wide full fan of eleven slim smooth tails like the petals of a daisy, five on its left, one straight up and five on its right, every tail orange with a cream tip. | orange and cream fox, on pale blue | fox, kitsune | 21 |
+| 14-fantasy/08-baize | A Bai Ze, a white mythical beast of China, standing in side view: a lion's body, two curved horns, a long goat's beard, and a mane and tail of a few big flame-shaped curls. | white body and blue-green curls with gold horns, on pale orange | lion, beast, goat, dragon, qilin, creature | 1 |
+| 14-fantasy/09-chinese-dragon | A Chinese dragon flying: a long snake body in an S-curve, two deer antlers, two long whiskers, four short legs with claws, a row of big fins along its back and a flame-shaped tail tip. | green with a yellow belly and a red mane, on pale yellow | dragon | 1 |
+| 14-fantasy/10-cerberus | Cerberus, the three-headed dog, lying down with its body in side view, drawn with very few flat shapes: one body, two front legs stretched forward, one tail, and three necks growing from its shoulders like three branches, each neck with one dog head with pointed ears and a red collar. | brown with red collars, on pale orange | cerberus, three-headed, three headed, dog | 2 |
+| 15-zodiac/01-zodiac-rat | A rat standing upright in side view, holding a big round old Chinese coin with a square hole in its front paws, large round ears and one long tail. | grey rat and gold coin, on pale orange | rat, mouse | 1 |
+| 15-zodiac/02-zodiac-ox | A strong ox walking in side view: two long curved horns, a hump on its shoulders, four legs with hooves, a decorated cloth on its back and a tail with a tuft. | brown ox and red cloth with a gold border, on pale green | ox, bull, cow, buffalo | 1 |
+| 15-zodiac/03-zodiac-tiger | A tiger sitting in side view with its face turned to the viewer, dignified, drawn with very few flat shapes: three short stripes on its forehead, four broad dark stripes on its back, a plain white chest, plain orange legs and its tail curled around its feet. | orange with dark stripes and a white chest, on pale green | tiger | 1 |
+| 15-zodiac/04-zodiac-rabbit | A rabbit sitting upright in side view, holding one big round golden cake with a simple five-petal flower on it in its front paws: two tall upright ears with a pink inside, one round eye, a round back and a round tail. | white rabbit with pink inner ears, golden cake, on bright sky blue | rabbit, hare, bunny | 1 |
+| 15-zodiac/05-zodiac-dragon | A Chinese dragon flying in an S curve in side view, flat like a paper cut-out: a long smooth plain red body, one plain golden belly band without lines, a big head with two antlers, a golden mane and a round eye, four short legs with round paws and a flame-shaped tail. | red and gold, on pale green | dragon | 1 |
+| 15-zodiac/06-zodiac-snake | A snake in side view, drawn with very few flat shapes: a thick smooth body in one big spiral coil with broad bands across it, its head raised above the coil, a round eye and a forked tongue. | green with yellow bands, on pale orange | snake, cobra | 5 |
+| 15-zodiac/07-zodiac-horse | A horse galloping in side view: four legs in full stride, a flying mane and a flying tail of a few big locks. | chestnut brown with a dark mane, on pale green | horse | 1 |
+| 15-zodiac/08-zodiac-goat | A mountain goat standing on a rock in side view, flat like a paper cut-out: two very long horns curving back, a beard, a thick shaggy chest and four dark brown legs, dark brown all the way from the body to the hooves. | cream body, dark brown legs, grey horns, on pale blue | goat, ibex, ram | 1 |
+| 15-zodiac/09-zodiac-monkey | A monkey sitting on the ground and facing the viewer, holding one big round plain peach with a leaf in both hands in front of its belly: a plain pale heart-shaped face, two round eyes, two round ears, smooth fur without hair lines, and one long tail curled at its side. | golden brown monkey with a cream face, pink peach, green leaf, on pale blue | monkey, ape, chimp | 1 |
+| 15-zodiac/10-zodiac-rooster | A rooster crowing in side view, its beak open and head high: a big red comb and wattle, a smooth plain golden neck, a plain round red body with one folded wing, a tail of six long wide arching feathers, each one plain shape, and two legs. | red body, gold neck, dark green and teal tail, on pale yellow | rooster, cock, chicken | 1 |
+| 15-zodiac/11-zodiac-dog | A hunting dog standing in side view: folded ears, a deep chest, four straight legs, a raised tail and a collar with a round bell. | white with brown patches, red collar, gold bell, on pale green | dog, hound, puppy | 1 |
+| 15-zodiac/12-zodiac-pig | A plump pig sitting upright and facing the viewer, holding a big drawstring money bag in its front trotters: a flat snout and two folded ears. | pink pig and red bag with a gold cord, on pale blue | pig, boar, hog | 1 |
+| 16-constellations/01-aries | A ram standing in side view, flat like a paper cut-out: two massive horns curled in a full spiral, a dark brown face, a thick woolly cream body with a scalloped outline and four dark brown legs, dark brown all the way from the body to the hooves. | cream wool, dark brown face and legs, golden brown horns, on mid blue | ram, sheep, goat | 2 |
+| 16-constellations/02-taurus | A bull charging in side view with its head lowered: two long curved horns, massive shoulders, four legs in motion and a whipping tail. | reddish brown with cream horns, on pale yellow | bull, ox, cow | 1 |
+| 16-constellations/03-gemini | Two identical twin children standing side by side with their shoulders touching, arms at their sides, facing the viewer: round faces with two clear round eyes, the same short hair, the same plain short-sleeved tunic with a belt, and bare feet. | blue tunics, brown belts, brown hair, on pale yellow | twin, two, children, kids, boys, girls | 1 |
+| 16-constellations/04-cancer | A crab seen from above in heraldic symmetry, drawn with very few flat shapes: a broad rounded smooth shell, two round eyes, two huge claws curved inwards above its head, four thick curved legs on each side. | orange-red, on mid blue | crab | 2 |
+| 16-constellations/05-leo | A lion lying down with its head raised in side view, like a statue: a big mane of large wavy locks, its two front paws stretched forward and a long tufted tail. | gold with an orange-brown mane, on dark blue | lion | 1 |
+| 16-constellations/06-virgo | A young girl with long smooth hair standing and facing the viewer, in a long plain dress to her ankles, a round face with two clear round eyes, holding three very big simple ears of wheat upright in both hands. | pale green dress, golden wheat, brown hair, on pale orange | girl, woman, lady | 1 |
+| 16-constellations/07-libra | An old balance scale, flat like a paper cut-out: a tall column on a round base, a horizontal beam on top, and two round bowls hanging level from it, each on two thick cords. | gold column and beam, bronze bowls, on pale blue | scale, balance | 1 |
+| 16-constellations/08-scorpio | A scorpion seen from above, flat like a paper cut-out: a round smooth head with two round white eyes with black pupils, two big pincers in front, eight smooth curved legs of one piece each, a body of three wide bands and a tail of five beads curling up over to a sharp sting. | bright orange-red, on pale yellow | scorpion | 1 |
+| 16-constellations/09-sagittarius | A young boy archer standing in side view and aiming a big wooden bow with an arrow, his hands far in front of his face, drawn with very few flat shapes: short hair away from his face, a clear big round eye, a smile, a plain tunic, a belt and boots. | cream tunic, blue belt, brown hair, brown boots, on pale green | archer, bow, boy | 5 |
+| 16-constellations/10-capricorn | Capricornus the sea-goat in side view, like a mermaid that is half goat: a goat's head with two curved horns and a beard, a goat's chest and exactly two front legs, and from the waist back only one thick smooth curling fish tail with a wide tail fin, no hind legs. | cream goat half and teal fish tail, on pale yellow | goat, capricorn, sea-goat, sea goat | 1 |
+| 16-constellations/11-aquarius | A young boy standing in three-quarter view, his whole face and short hair clearly visible, two clear round eyes, holding a big clay jar tilted in both arms in front of his belly, one broad smooth ribbon of water pouring out of it down to the ground. | white tunic, brown hair, orange-brown jar, blue water, on pale yellow | boy, child, water, jar, pouring, girl, man | 1 |
+| 16-constellations/12-pisces | Two carp circling each other, one above swimming left and one below swimming right: smooth plain bodies without scales, one round eye each, a big fan-shaped tail and two plain fins each, and three wide patches of another colour on each body. | one orange fish with cream patches and one blue fish with cream patches, on pale yellow | fish, koi, carp | 1 |

@@ -111,6 +111,17 @@ final class ColoringFlowUITests: XCTestCase {
         snap("20-no-tool")
         canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)).tap()
 
+        // The example needs no tool: one tap colors the page in, and ↶ comes out with it.
+        let example = app.buttons["tool-sample"]
+        example.tap()
+        XCTAssertTrue(undo.waitForExistence(timeout: 2), "the example left no way back")
+        XCTAssertFalse(example.isEnabled, "the example is on the page and its button still offers it")
+        snap("23-example")
+        undo.tap()
+        XCTAssertTrue(example.isEnabled)
+        app.buttons["side-toggle"].tap()
+        XCTAssertTrue(undo.waitForNonExistence(timeout: 2))
+
         app.buttons["tool-bucket"].tap()
         XCTAssertTrue(app.buttons["color-5"].waitForExistence(timeout: 2), "picking the bucket left the colors away")
         XCTAssertFalse(undo.isEnabled, "a touch with no tool changed the page")
@@ -135,7 +146,7 @@ final class ColoringFlowUITests: XCTestCase {
         XCTAssertEqual(photoFrame.midY, toggleFrame.midY, accuracy: 1, "📷 is not on the toggle's row")
         XCTAssertLessThanOrEqual(photoFrame.maxX, toggleFrame.minX, "📷 is not left of the toggle")
         // Six rows of colors, the sizes and ↶ 🗑 all fit on the shortest iPad.
-        for id in ["side-toggle", "color-0", "color-custom", "size-custom", "tool-save-photo", "tool-clear"] {
+        for id in ["side-toggle", "tool-sample", "color-0", "color-custom", "size-custom", "tool-save-photo", "tool-clear"] {
             let frame = app.buttons[id].frame
             XCTAssertTrue(window.contains(frame), "\(id) is cut off at \(frame) in \(window)")
         }

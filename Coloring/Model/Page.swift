@@ -11,6 +11,20 @@ struct Page: Identifiable, Hashable, Sendable {
     var lineArtURL: URL { directory.appendingPathComponent("lineart.png") }
     var regionsURL: URL { directory.appendingPathComponent("regions.png") }
     var thumbnailURL: URL { directory.appendingPathComponent("thumb.png") }
+    var sampleThumbnailURL: URL { directory.appendingPathComponent("sample.png") }
+
+    /// The example coloring: a color for every region, first region first.
+    func sampleFills() throws -> [UInt8: RGBA] {
+        let hexes = try JSONDecoder().decode([String].self, from: Data(contentsOf: directory.appendingPathComponent("sample.json")))
+        var fills: [UInt8: RGBA] = [:]
+        for (index, hex) in hexes.enumerated() {
+            guard let region = UInt8(exactly: index + 1), let color = RGBA(hex: hex) else {
+                throw Bitmap.Failure.unexpectedFormat("sample color \(index + 1): \(hex)")
+            }
+            fills[region] = color
+        }
+        return fills
+    }
 
     /// Which drawing of the page this is: a hash of its region map, which every redraw
     /// changes. Artwork remembers it, because fills are keyed by region IDs and a redrawn

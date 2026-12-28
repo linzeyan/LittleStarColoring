@@ -8,11 +8,12 @@ struct PageAssets: Sendable {
     let regions: RegionMap
     let lineCoverage: [UInt8]
     let artwork: Artwork
+    let sampleFills: [UInt8: RGBA]
 
     static func load(_ page: Page, artwork: Artwork) throws -> PageAssets {
         let regions = try RegionMap(contentsOf: page.regionsURL)
         let line = Bitmap.alphaBytes(of: try Bitmap.image(at: page.lineArtURL), size: CanvasSpec.size)
-        return PageAssets(regions: regions, lineCoverage: line, artwork: artwork)
+        return PageAssets(regions: regions, lineCoverage: line, artwork: artwork, sampleFills: try page.sampleFills())
     }
 }
 

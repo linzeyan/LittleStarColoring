@@ -7,6 +7,7 @@ An offline coloring book for children 5 and under, on iPad.
 ## What it does
 
 - **Tap to fill.** Pick a color and tap a shape with the paint bucket, and the whole shape fills. The black lines always stay on top.
+- **See it colored in.** One button fills the whole page with its example colors, and undo takes them back.
 - **Textured brushes,** drawn with Metal: crayon, colored pencil, chalk, marker, watercolor, oil, ink, airbrush, rainbow, glitter, stars and puffy paint. The eraser removes brush strokes and leaves fills alone.
 - **Stamps:** picture stamps and kaomoji. Drag a finger to lay down a row.
 - **Autosave.** Every page is saved as the child colors, and the category screen shows the saved pages as a gallery. The camera button adds the current picture to Photos.
@@ -25,7 +26,7 @@ Requirements:
 
 - Xcode 27
 - [XcodeGen](https://github.com/yonaskolb/XcodeGen)
-- To rebuild the pages, stamps or icon: [uv](https://docs.astral.sh/uv/) and `rsvg-convert` (from librsvg)
+- To rebuild the pages, stamps or icon: [uv](https://docs.astral.sh/uv/); the icon also needs `rsvg-convert` (from librsvg)
 
 `Coloring.xcodeproj` is generated from `project.yml` and isn't committed. Every `make` target that builds runs `make generate` first.
 
@@ -44,19 +45,20 @@ The test bundles need iOS 17 (Xcode 27's XCTest), so they run on simulators only
 
 ## Coloring pages
 
-Each page starts as one black-and-white drawing in `LineArt/sources/<category>/<page>/`. `make pages` turns every drawing into three files under `Coloring/Resources/Pages/`:
+Each page starts as one color illustration in `LineArt/sources/<category>/<page>/`. `make pages` turns every drawing into these files under `Coloring/Resources/Pages/`:
 
 | File | Contents |
 |---|---|
 | `lineart.png` | Black lines on transparency, drawn above the paint |
 | `regions.png` | 8-bit gray. Each pixel holds the ID of the shape it belongs to |
 | `thumb.png` | Thumbnail for the category screen |
+| `sample.json`, `sample.png` | The example coloring: a color for every shape, and the small picture on its button |
 
-Shapes are labeled once, when the pages are built, not by a flood fill on the device. A fill at runtime leaks through any gap in a line and leaves halos at anti-aliased edges. Building the regions ahead of time also writes a debug image to `LineArt/debug/`, so a leak gets caught before the page ships. Because `regions.png` is read byte for byte, the Xcode project turns PNG compression off and bundles the pages as a folder reference.
+A page starts as a flat-color illustration. `tools/build_pages.py` draws the black lines where two of its colors meet, so every shape is closed, and the illustration's own colors become the page's example coloring. Shapes are labeled once, when the pages are built, not by a flood fill on the device: a fill at runtime leaves halos at anti-aliased edges. Building also writes an image of each page to `LineArt/debug/` (illustration, lines, example) to look over before it ships. Because `regions.png` is read byte for byte, the Xcode project turns PNG compression off and bundles the pages as a folder reference.
 
 The built pages are committed, so building the app needs no Python.
 
-All of the line art was made for this app. Every drawing was generated locally with Z-Image-Turbo, and a few were touched up with Qwen-Image-Edit. Both models are Apache 2.0. [LineArt/SOURCES.md](LineArt/SOURCES.md) records the prompt, seed and any edit for every page, and `tools/generate_pages.py` reproduces them. Regenerating needs the MLX models on your machine; `make pages` doesn't.
+All of the line art was made for this app. Every illustration was generated locally with Z-Image-Turbo; two had one part removed with Qwen-Image-Edit, and one had its legs repainted as flippers. Both models are Apache 2.0. [LineArt/SOURCES.md](LineArt/SOURCES.md) records the prompt, seed and any edit for every page, and `tools/generate_pages.py` draws them again. Regenerating needs the MLX models on your machine; `make pages` doesn't.
 
 ## Project layout
 

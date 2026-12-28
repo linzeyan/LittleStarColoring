@@ -32,6 +32,8 @@ enum CanvasLayer: CaseIterable, Sendable {
 
 enum CanvasEdit: Sendable {
     case fill(region: UInt8, old: RGBA, new: RGBA)
+    /// Every fill from before the example coloring replaced them.
+    case sample(fills: [UInt8: RGBA])
     /// Each touched layer's pixels under `rect` from before the edit (premultiplied RGBA8).
     case raster(rect: PixelRect, before: [CanvasLayer: Data])
     /// The whole page from before "clear": every fill and both layers in full.
@@ -40,14 +42,14 @@ enum CanvasEdit: Sendable {
     /// The raster layers the edit touches; taking it back touches the same ones.
     var layers: Set<CanvasLayer> {
         switch self {
-        case .fill: []
+        case .fill, .sample: []
         case .raster(_, let before), .clear(_, let before): Set(before.keys)
         }
     }
 
     var byteCost: Int {
         switch self {
-        case .fill: 0
+        case .fill, .sample: 0
         case .raster(_, let before), .clear(_, let before): before.values.reduce(0) { $0 + $1.count }
         }
     }

@@ -38,7 +38,7 @@ help: ## Show this help
 generate: ## Regenerate Coloring.xcodeproj from project.yml
 	xcodegen generate --quiet
 
-pages: ## Rebuild coloring pages from LineArt/sources (needs uv + rsvg-convert)
+pages: ## Rebuild coloring pages from LineArt/sources (needs uv)
 	uv run tools/build_pages.py
 
 pages-check: ## Self-check the page pipeline on a synthetic drawing

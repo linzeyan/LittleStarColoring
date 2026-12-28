@@ -235,8 +235,8 @@ private struct StampLabel: View {
     }
 }
 
-/// 📷 beside the toggle, then colors, sizes, ↶ 🗑. Put away off the right edge until a tool
-/// is picked; the toggle at the top stays.
+/// 📷, the example and the toggle in a row, then colors, sizes, ↶ 🗑. Put away off the right
+/// edge until a tool is picked; the example and the toggle stay.
 private struct SideColumn: View {
     @ObservedObject var controller: CanvasController
     let tile: CGFloat
@@ -248,14 +248,15 @@ private struct SideColumn: View {
         let dot = tile * 0.9
         let away: AnyTransition = reduceMotion ? .opacity : .move(edge: .trailing).combined(with: .opacity)
         VStack(alignment: .trailing, spacing: gap * 2) {
-            // 📷 rides the toggle's row, so a sixth row of colors fits a 744 pt iPad without
-            // shrinking ↶ 🗑; it goes away with the rest of the column.
+            // One button over each column of colors. 📷 is the one that comes and goes, so it
+            // is on the outside: the other two never move.
             HStack(spacing: gap) {
                 if controller.sideColumnOpen {
-                    PhotoButton(controller: controller, tile: tile)
+                    PhotoButton(controller: controller, tile: dot)
                         .transition(away)
                 }
-                toggle
+                SampleButton(controller: controller, tile: dot)
+                toggle(dot)
             }
             if controller.sideColumnOpen {
                 VStack(spacing: 0) {
@@ -299,7 +300,7 @@ private struct SideColumn: View {
         .buttonStyle(PressableStyle())
     }
 
-    private var toggle: some View {
+    private func toggle(_ tile: CGFloat) -> some View {
         Button(action: controller.toggleSideColumn) {
             ToolTile(isSelected: false, size: tile) {
                 Image(systemName: controller.sideColumnOpen ? "chevron.right" : "chevron.left")
@@ -374,6 +375,28 @@ private struct SideColumn: View {
     private var customFraction: CGFloat {
         let pixels = BrushSize.canvasPixels(custom: controller.customSize)
         return min(0.8, max(0.1, 0.18 + 0.22 * CGFloat(log2(pixels / 24))))
+    }
+}
+
+/// Colors the page in as its example. The button is a small picture of what you get, so a
+/// child who can't read knows what it does.
+private struct SampleButton: View {
+    @ObservedObject var controller: CanvasController
+    let tile: CGFloat
+
+    var body: some View {
+        Button(action: controller.fillWithSample) {
+            ToolTile(isSelected: false, size: tile) {
+                Image(uiImage: controller.sampleImage)
+                    .resizable()
+                    .clipShape(RoundedRectangle(cornerRadius: tile * 0.28 - 4, style: .continuous))
+                    .padding(4)
+            }
+        }
+        .disabled(!controller.isLoaded || controller.showsSample)
+        .opacity(controller.showsSample ? 0.35 : 1)
+        .accessibilityIdentifier("tool-sample")
+        .accessibilityLabel("範例著色")
     }
 }
 
