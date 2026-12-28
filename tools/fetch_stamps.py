@@ -4,7 +4,8 @@
 # ///
 """Fetch the emoji stamp pictures into the app bundle.
 
-  Coloring/Resources/Stamps/<code points>.png   Microsoft Fluent Emoji 3D, 256² RGBA
+  Coloring/Resources/Stamps/<code points>.png   Microsoft Fluent Emoji 3D, 256², squashed to a
+                                                256-colour palette with alpha by pngquant
   Coloring/Resources/Stamps/LICENSE             its MIT license, shipped with the app
 
 Pictures, not the system's Apple emoji: Apple emoji may not be embedded in an app or
@@ -18,7 +19,7 @@ square): the odd one upstream (🪐 is 256×264) is fitted onto a transparent sq
 commit is pinned so a rerun fetches the same
 pictures; bump FLUENT_COMMIT to take new artwork.
 
-Usage: uv run tools/fetch_stamps.py
+Usage: uv run tools/fetch_stamps.py   (needs pngquant: brew install pngquant)
 """
 
 from __future__ import annotations
@@ -99,7 +100,19 @@ def squared(png: bytes) -> bytes:
     return out.getvalue()
 
 
+def squash(paths: list[Path]) -> None:
+    """pngquant cuts the stamps to about two fifths; a file it can't keep at quality 85+
+    stays as it is (exit 99), one that would grow is skipped (exit 98)."""
+    result = subprocess.run(["pngquant", "--quality", "85-100", "--speed", "1", "--strip",
+                             "--skip-if-larger", "-f", "--ext", ".png", *map(str, paths)])
+    if result.returncode not in (0, 98, 99):
+        raise SystemExit(f"pngquant failed with {result.returncode}")
+
+
 def main() -> int:
+    if not shutil.which("pngquant"):
+        print("pngquant missing: brew install pngquant", file=sys.stderr)
+        return 1
     emoji = stamp_emoji()
     with tempfile.TemporaryDirectory() as tmp:
         pictures = fluent_pictures(Path(tmp) / "fluent")
@@ -118,6 +131,7 @@ def main() -> int:
     OUT.mkdir(parents=True)
     for e, png in zip(emoji, data):
         (OUT / f"{file_name(e)}.png").write_bytes(png)
+    squash(sorted(OUT.glob("*.png")))
     (OUT / "LICENSE").write_bytes(fetch("LICENSE"))
     print(f"{len(emoji)} stamps → {OUT.relative_to(ROOT)}")
     return 0

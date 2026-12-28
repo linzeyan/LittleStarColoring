@@ -77,4 +77,18 @@ final class PageAssetTests: XCTestCase {
         XCTAssertEqual(map.region(at: SIMD2(0.9, 1.1)), 3)
         XCTAssertEqual(map.region(at: SIMD2(99, 99)), 4)
     }
+
+    /// The stamps are palette PNGs (tools/fetch_stamps.py runs pngquant). One that fails
+    /// to decode doesn't crash: RenderContext.stampTip draws the emoji as text instead,
+    /// which is Apple's emoji artwork shipped as a sticker.
+    func testEveryEmojiStampDecodesToItsPicture() {
+        let emoji = Stamps.available.filter { $0.kind == .emoji }
+        XCTAssertFalse(emoji.isEmpty)
+        for stamp in emoji {
+            let picture = stamp.pictureURL.flatMap { UIImage(contentsOfFile: $0.path)?.cgImage }
+            XCTAssertEqual(picture?.width, 256, stamp.text)
+            XCTAssertEqual(picture?.height, 256, stamp.text)
+            XCTAssertNotEqual(picture?.alphaInfo, CGImageAlphaInfo.none, stamp.text)
+        }
+    }
 }
