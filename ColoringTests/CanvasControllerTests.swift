@@ -32,7 +32,7 @@ final class CanvasControllerTests: XCTestCase {
         try await store.load(controller.page.id, drawing: controller.page.drawing)
     }
 
-    private func isBlank(_ layer: [UInt8]?) -> Bool { layer?.allSatisfy { $0 == 0 } ?? true }
+    private func isBlank(_ layer: [UInt8]?) -> Bool { layer.map { $0 == [UInt8](repeating: 0, count: $0.count) } ?? true }
 
     func testPaintSurvivesALaterStampAndItsUndo() async throws {
         draw(.brush(.marker), y: 400)
@@ -105,6 +105,62 @@ final class CanvasControllerTests: XCTestCase {
         controller.fillWithSample()
         controller.undoLast()
         XCTAssertFalse(controller.canUndo, "a second tap on a finished example must not add a step")
+    }
+
+    /// Clearing a page nothing was drawn on kept 32 MB of blank pixels, so a child going
+    /// back and forth with the example lost all but the last four steps.
+    func testClearingAPageWithoutADrawingCostsOneStepOnly() {
+        for _ in 0..<10 {
+            controller.fillWithSample()
+            controller.clearAll()
+        }
+        for step in 1...20 {
+            guard controller.canUndo else { return XCTFail("only \(step - 1) of 20 steps could be taken back") }
+            controller.undoLast()
+            XCTAssertEqual(controller.showsSample, step % 2 == 1)
+        }
+        XCTAssertFalse(controller.canUndo)
+    }
+
+    func testErasingAPageWithoutStampsSavesNoStamps() async throws {
+        draw(.brush(.marker), y: 400)
+        draw(.eraser, y: 400)
+        await controller.save()
+        let erased = try await saved()
+        XCTAssertNotNil(erased.layer)
+        XCTAssertNil(erased.stamps, "a page never stamped on has a blank stamp layer on disk")
+    }
+
+    /// Blank layers are left out of an undo step; one drawn on again must not be.
+    func testEveryClearCanBeTakenBackAfterDrawingAgain() async throws {
+        draw(.brush(.marker), y: 400)
+        draw(.stamp, y: 1000)
+        await controller.save()
+        let first = try await saved()
+
+        controller.clearAll()
+        draw(.stamp, y: 700)
+        await controller.save()
+        let second = try await saved()
+        XCTAssertTrue(isBlank(second.layer))
+        controller.clearAll()
+        controller.clearAll()
+        await controller.save()
+        let bare = try await saved()
+        XCTAssertTrue(isBlank(bare.layer) && isBlank(bare.stamps))
+
+        controller.undoLast()
+        controller.undoLast()
+        await controller.save()
+        let secondBack = try await saved()
+        XCTAssertTrue(isBlank(secondBack.layer))
+        XCTAssertEqual(secondBack.stamps, second.stamps)
+        controller.undoLast()
+        controller.undoLast()
+        await controller.save()
+        let firstBack = try await saved()
+        XCTAssertEqual(firstBack.layer, first.layer)
+        XCTAssertEqual(firstBack.stamps, first.stamps)
     }
 
     /// Leaving the page while the autosave is still writing: the last stroke must land.

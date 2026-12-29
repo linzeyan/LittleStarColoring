@@ -117,7 +117,48 @@ final class StressUITests: XCTestCase {
         phase("pages-idle", settle: 20) {}
     }
 
+    /// The example on the page with the most regions, taken back and cleared over and over.
+    func test4Example() {
+        launch()
+        let scale = XCUIScreen.main.screenshot().image.scale
+        record("drawn.home-card", element("category-01-vehicles").frame.width * scale)
+        element("category-03-wild").tap()
+        let card = element("page-06-tiger")
+        XCTAssertTrue(card.waitForExistence(timeout: 5))
+        record("drawn.page-card", card.frame.width * scale)
+        card.tap()
+        XCTAssertTrue(canvas.waitForExistence(timeout: 10))
+        let sample = app.buttons["tool-sample"], undo = app.buttons["tool-undo"]
+        phase("example-first") { sample.tap() }
+        XCTAssertFalse(sample.isEnabled)
+        record("drawn.sample-button", sample.frame.width * scale)
+        undo.tap()
+        phase("example-undo") {
+            for _ in 0..<20 {
+                sample.tap()
+                undo.tap()
+            }
+        }
+        XCTAssertTrue(sample.isEnabled)
+        phase("example-clear") {
+            for _ in 0..<10 {
+                sample.tap()
+                app.buttons["tool-clear"].tap()
+                app.buttons["restart-confirm"].tap()
+            }
+        }
+        XCTAssertTrue(sample.isEnabled)
+        phase("example-idle", settle: 20) {}
+    }
+
     // MARK: - Driving
+
+    /// How many pixels wide something is on screen, next to the run's other numbers.
+    private func record(_ name: String, _ pixels: CGFloat) {
+        let url = URL(fileURLWithPath: (environment["STRESS_OUT"] ?? "") + "/drawn.jsonl")
+        let lines = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+        try? (lines + "{\"name\": \"\(name)\", \"px\": \(pixels)}\n").write(to: url, atomically: true, encoding: .utf8)
+    }
 
     private var canvas: XCUIElement { element("canvas") }
 

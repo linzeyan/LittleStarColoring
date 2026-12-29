@@ -33,6 +33,8 @@ final class CanvasRenderer {
     private let stroke: MTLTexture
     /// 256 premultiplied colors indexed by region ID; written by the CPU, read per frame.
     private let palette: MTLBuffer
+    /// Wiped, and nothing has landed on them since: there is nothing to keep for undo.
+    private var blank: Set<CanvasLayer> = []
 
     private struct ActiveStroke {
         let style: BrushStyle
@@ -63,11 +65,11 @@ final class CanvasRenderer {
 
         gpu.upload(assets.regions.labels, to: labels, bytesPerPixel: 1)
         gpu.upload(assets.lineCoverage, to: line, bytesPerPixel: 1)
-        for (texture, saved) in [(paint, assets.artwork.layer), (stamps, assets.artwork.stamps)] {
+        for (layer, saved) in [(CanvasLayer.paint, assets.artwork.layer), (.stamps, assets.artwork.stamps)] {
             if let saved {
-                gpu.upload(saved, to: texture, bytesPerPixel: 4)
+                gpu.upload(saved, to: texture(layer), bytesPerPixel: 4)
             } else {
-                clear(texture)
+                wipe(layer)
             }
         }
         let colors = palette.contents().bindMemory(to: SIMD4<Float>.self, capacity: 256)
@@ -79,9 +81,9 @@ final class CanvasRenderer {
         }
     }
 
-    private func clear(_ texture: MTLTexture) {
+    private func wipe(_ layer: CanvasLayer) {
         let pass = MTLRenderPassDescriptor()
-        pass.colorAttachments[0].texture = texture
+        pass.colorAttachments[0].texture = texture(layer)
         pass.colorAttachments[0].loadAction = .clear
         pass.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
         pass.colorAttachments[0].storeAction = .store
@@ -89,6 +91,7 @@ final class CanvasRenderer {
               let encoder = commands.makeRenderCommandEncoder(descriptor: pass) else { return }
         encoder.endEncoding()
         commands.commit()
+        blank.insert(layer)
     }
 
     // MARK: - Fill
@@ -128,7 +131,7 @@ final class CanvasRenderer {
         let rect = current.dirty.clamped(to: size)
         stale = stale.union(rect)
         guard current.started, !rect.isEmpty else { return nil }
-        let targets = current.style.merge.layers
+        let targets = current.style.merge.layers.filter { current.style.merge != .erase || !blank.contains($0) }
         var before: [CanvasLayer: Data] = [:]
         for target in targets {
             before[target] = gpu.download(texture(target), bytesPerPixel: 4, rect: rect)
@@ -151,20 +154,23 @@ final class CanvasRenderer {
         }
         Self.reportGPUTime(of: commands, as: "merge")
         commands.commit()
+        blank.subtract(targets)
         return .raster(rect: rect, before: before)
     }
 
     func restore(_ rect: PixelRect, _ layer: CanvasLayer, from bytes: Data) {
         gpu.upload(bytes, to: texture(layer), bytesPerPixel: 4, rect: rect)
+        blank.remove(layer)
         stale = stale.union(rect)
     }
 
-    /// Wipes paint and stamps; returns both as they were. Fills are the caller's.
+    /// Wipes paint and stamps; returns the ones that weren't blank as they were. Fills are
+    /// the caller's.
     func clearLayers() -> [CanvasLayer: Data] {
         var before: [CanvasLayer: Data] = [:]
-        for layer in CanvasLayer.allCases {
+        for layer in CanvasLayer.allCases where !blank.contains(layer) {
             before[layer] = bytes(of: layer)
-            clear(texture(layer))
+            wipe(layer)
         }
         stale = whole
         return before

@@ -36,7 +36,7 @@ enum CanvasEdit: Sendable {
     case sample(fills: [UInt8: RGBA])
     /// Each touched layer's pixels under `rect` from before the edit (premultiplied RGBA8).
     case raster(rect: PixelRect, before: [CanvasLayer: Data])
-    /// The whole page from before "clear": every fill and both layers in full.
+    /// The whole page from before "clear": every fill, and in full each layer that had anything.
     case clear(fills: [UInt8: RGBA], before: [CanvasLayer: Data])
 
     /// The raster layers the edit touches; taking it back touches the same ones.
